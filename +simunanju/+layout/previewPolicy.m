@@ -10,7 +10,7 @@ fullRefine=["refine-routing","refine-align","refine-overlaps","fan-trunks"];
 regionRefine=["selection-route","refine-align","selection-refine"];
 allowed=unique([fullAuto,regionAuto,fullRefine,regionRefine,"selection-align","height-fit", ...
     "refine-height-fit","style-only","deconflict","separate-x","separate-y","collector-fit", ...
-    "local-repair","fit-and-repair","paths-and-repair"]);
+    "local-repair","fit-and-repair","paths-and-repair","axis-flow"]);
 explicit=reshape(string(opt.Strategies),1,[]);
 if ~all(ismember(explicit,allowed)),error('simunanju:preview:Strategy','存在未知的候选布局。');end
 mode=opt.Mode;

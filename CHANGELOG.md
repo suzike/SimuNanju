@@ -3,6 +3,39 @@
 All notable changes to SimuNanju are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/).
 
+## [1.1.0] - 2026-12-09
+
+### Fixed — 执行质量（每条都有 R2023b 证据）
+- **分支子线不重路由**：`Simulink.BlockDiagram.routeLine` 只处理根线，子线停在块移动前的几何上。新增 `+layout/rerouteAll.m` 先路由根线再路由全部线；`slrgex_slexLawOfLargeNumbersExample` 穿块 10→0。
+- **长边对排序不可见**：`layeredLayout` 为跨层边插入 dummy 节点，重心排序改用坐标而非序号，保留最优顺序并增加相邻交换。
+- **层间交叉计数错误**：展开图按全局源位置排序会混排不同层对；改为按源层分组后数逆序对。
+- **混合端口方向未处理**：`Orientation='left'` 的块输入脚朝右，两个朝右端口在任何 x 排序下都无法直连。新增 `+layout/normalizeOrientation.m`，在列式布局前镜像这类块（仅图形属性，端口号/参数/连接不变）；`diagramSignature` 把 Orientation 归入几何而非语义。`slrgex_sf_climate_control` 交叉 82→8（人工 4），缺陷成本 11.32×→2.12×。
+- **通道化路由**：`layeredLayout` 输出每条前向边的正交路径（列间通道 + dummy 水平槽），`+layout/applyRoutes.m` 写入线树；逐网校验，不合格的网回滚。端点吸附到真实端口位置并修正 1px 舍入错位。
+- **反馈线走底部通道**：`+layout/routeFeedbackLanes.m` 把右→左的网移到图下方专道；`slrgex_stt_boiler` 交叉 8→0。
+- **单块模型 `cell2mat` 崩溃**：`get_param(blocks,'Position')` 在只有一个块时返回数值行而非 cell。`routeFeedbackLanes`/`applyRoutes` 已按 `iscell` 分支。
+- **候选失败信息无定位**：`previewPass` 的 catch 现在附带最内层 `函数:行`，一行 bug 不再需要单步排查。
+- **`axis-flow` 未被允许**：`previewPolicy` 内部会产生这个模式，但显式传入时被判"未知候选"；已加入允许列表。
+
+### Tried and reverted — 通道族不能整体重路由
+在 `channelLanes` 的 `PreserveRouting=false` 分支试过对全部线调 `rerouteAll`：24 通道夹具上交叉 165→**1249**，反而毁掉车道几何。车道族自己设计竖缝与水平段，只重路由根线是对的；`rerouteAll` 只用于任意移动块的通用分层路径。已回退并保留实测对比。
+
+### Fixed — 正确性
+- **AutoConnect 误连默认名**：两个无关端口都叫 `In1` 时会被静默连上。默认名/空名不再参与匹配，歧义名给出警告。
+- **AutoConnect 忽略菜单选择**：选中单个块时仍处理整层。现在选择即作用域，只连与该块相关的线。
+- **删总线元素误改无关总线**：按元素名匹配全模型 Bus Selector。现在只改本总线实际馈送的 Selector；无法证明归属时在写入前中止，并返回 `untouchedSelectors`。
+
+### Added — 验收
+- `tests/bench_layout_quality.m`：同时记录人工原始排版、打乱输入和工具输出，报告"缺陷成本 / 人工"比值。此前只有"比打乱输入好"的断言。
+- `tests/test_orientation_normalize.m`：镜像块的翻转/还原与语义签名不变。
+- `scripts/export_readme_figures.m`：从真实 Simulink 渲染导出前后对照（固定种子，记录输入校验值）。
+- `scripts/make_menu_svg.py`：由注册表生成菜单结构示意图（明确标注非界面截图）。
+
+### Changed — 文档诚实性
+- README 配图全部替换：删除了 5 张误用截图（其中 4 张是无关聊天窗口、1 张是 MoRe 菜单）与 `assets/` 下 3 张含个人/客户路径的整屏截图；改为真实模型渲染 + 标注清楚的结构示意图。
+- README/SPEC/REPORT 删除"无已知功能边界"的不实声明，改为列出已知边界与实测差距。
+- SPEC 修正语言项：当前只有中文菜单（`labelZH` 硬编码），没有 locale 分支。
+- 测试数量按实际 `tests/test_*.m` 更正。
+
 ## [1.0.0] - 2026-12-09
 
 ### Added — 布局 (Layout 7/7)

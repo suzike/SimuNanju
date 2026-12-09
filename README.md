@@ -3,12 +3,13 @@
 </p>
 
 <h1 align="center">SimuNanju</h1>
-<p align="center"><b>Simulink 建模增强工具 — 34 项动作，覆盖布局·接口·路由·分区·总线·分析</b></p>
+<p align="center"><b>Simulink 建模增强工具 — 37 个菜单入口，覆盖布局·接口·路由·分区·总线·分析</b></p>
 <p align="center">
   <img src="https://img.shields.io/badge/MATLAB-R2023b-orange" alt="MATLAB R2023b"/>
   <img src="https://img.shields.io/badge/Simulink-23.2-blue" alt="Simulink 23.2"/>
-  <img src="https://img.shields.io/badge/actions-34-green" alt="34 Actions"/>
-  <img src="https://img.shields.io/badge/tests-29%2F29-brightgreen" alt="Tests"/>
+  <img src="https://img.shields.io/badge/menu%20entries-37-green" alt="37 entries"/>
+  <img src="https://img.shields.io/badge/version-1.1.0-informational" alt="1.1.0"/>
+  <img src="https://img.shields.io/badge/tests-28%2F28-brightgreen" alt="28/28"/>
   <img src="https://img.shields.io/badge/license-Private-red" alt="Private"/>
 </p>
 
@@ -16,96 +17,111 @@
 
 ## 概览
 
-SimuNanju 是一款运行在 MATLAB/Simulink 内部的建模增强工具，以 clean-room 方式对标 MoRe 5.13 的 34 项动作，提供**自动布局、信号路由、子系统分区、总线操作、接口管理和数据流分析**六大类能力。所有修改操作均支持**一键撤销/重做**。
+SimuNanju 运行在 MATLAB/Simulink 内部，以 clean-room 方式对标 MoRe 5.13 的 34 项动作，提供自动布局、信号路由、子系统分区、总线操作、接口管理和数据流分析六类能力。原地修改类动作登记为一次撤销单位，按系统隔离历史；布局动作在独立副本上求解并发布，不改动原模型。
 
-![工具菜单总览](docs/images/01_menu_overview.png)
-*SimuNanju 注册在 Simulink「工具」菜单和画布右键菜单中，共 37 个入口（含撤销/重做/设置）。*
+## 菜单结构
 
----
+![菜单结构](docs/images/menu-structure.svg)
+*由 `simunanju.actions.registry()` 的 37 个条目生成的结构示意图，不是界面截图。前 3 项顺序固定（自动布局 / 排列端口块 / 精修布局）。*
 
-## 功能展示
+菜单项是否可用取决于当前选择；不可用时置灰，脚本调用直接给出前提错误。
 
-### 1. 自动布局（Auto Layout）
+## 功能分组
 
-对当前层或选中区域进行智能排布，消除重叠、穿块、交叉和非正交线段。
+| 分组 | 动作 |
+|---|---|
+| 布局 | 自动布局预览（副本）、排列端口块、精修布局预览（保留排布）、从块拉直线、按目标端口对齐、按源端口对齐、按图标文本匹配块尺寸、布局选项 |
+| 信号路由 | 按端口名自动连线、Goto/From 转真实连线、向前/向后删除信号、跨层添加信号、从上层引入输入、向上层引出输出 |
+| 接口 | 信号/端口前向改名、移动接口端口、创建 InMap |
+| 分区 | 创建/打散/拆分/合并子系统、向上/向下移动块 |
+| 总线 | 创建总线、按信号或按目的地拆分总线选择器、合并总线选择器 |
+| 分析 | 高亮所有来源、跳到使用点、跳到源、按名称查找信号、生成子系统签名 PDF、生成有效关系 PDF、清除高亮 |
+| 历史与设置 | 撤销/重做 SimuNanju 编辑、布局选项 |
 
-| 布局前 | 布局后 |
+## 布局质量（本机实测，不是与 MoRe 的对比）
+
+下图是 `slrgex_stt_boiler` 的真实 Simulink 渲染：先用固定随机种子把顶层块位置打乱，再让工具自动布局。左侧为打乱后的输入，右侧为工具输出。
+
+| 打乱输入 | 工具输出 |
 |:---:|:---:|
-| ![before](docs/images/02_before_layout.png) | ![after](docs/images/03_after_layout.png) |
+| ![打乱输入](docs/images/boiler-before.png) | ![工具输出](docs/images/boiler-after.png) |
 
-- **多策略候选**：port-layers / anchored-columns / lane-refine / route-only / best-local / fan-trunks
-- **质量门保护**：只有严格改善的候选才发布，不会把图改得更差
-- **收敛复核**：多轮未缓存扫描直到不再产生可接受改动
-- **副本预览**：原图不动，输出独立 SLX 供对比
+| 指标 | MathWorks 原始排版 | 打乱输入 | 工具输出 |
+|---|---:|---:|---:|
+| 块重叠对 | 0 | 1 | **0** |
+| 穿块线段 | 0 | 6 | **0** |
+| 非正交线段 | 0 | 0 | **0** |
+| 交叉 | 0 | 8 | **0** |
+| 折弯 | 6 | 12 | **7** |
 
-![真实模型 F-14](docs/images/05_f14_model.png)
-*在 MathWorks 随包 F-14 模型上验证：链接/掩码块作为不透明叶块保留，不解除链接。*
+图与数字可由 `scripts/export_readme_figures.m` 复现（固定种子 7，R2023b）；`docs/images/figures.json` 记录了每个模型的输入校验值与三组指标。
 
-![工具菜单](docs/images/04_tools_menu.png)
-*工具菜单中的 SimuNanju 子菜单。*
+### 对 11 个报告的示例模型的实测
 
-### 2. 精修布局（Refine Layout）
+对每个模型：取随包原始排版测一次（人工基线），用固定种子打乱后跑自动布局，再与人工基线比较。缺陷成本 = `8×交叉 + 10×穿块 + 3×斜线 + 折弯 + 20×重叠`。
 
-保留既有排布风格，只修整冗余走线和局部重叠。端口块和块尺寸不变。
+| 模型 | 块 | 交叉（人工→输出） | 穿块（人工→输出） | 缺陷成本 / 人工 |
+|---|---:|---:|---:|---:|
+| slrgex_cfunction | 3 | 0 → 0 | 0 → 0 | **1.00×** |
+| slrgex_stt_boiler | 7 | 0 → 0 | 0 → 0 | **1.17×** |
+| slrgex_slexLawOfLargeNumbersExample | 9 | 0 → 0 | 0 → 0 | **1.33×** |
+| slrgex_fuelsys_fuel_rate_control | 7 | 0 → 0 | 0 → 0 | **1.33×** |
+| slrgex_ccaller | 4 | 0 → 0 | 0 → 0 | **1.50×** |
+| slrgex_sf_climate_control | 20 | 4 → 8 | 0 → 0 | **2.12×** |
+| slrgex_sf_car | 8 | 3 → 10 | 0 → 0 | 2.22× |
+| slrgex_f14 | 18 | 2 → 5 | 0 → 0 | 2.31× |
+| slrgex_vdp | 13 | 0 → 6 | 0 → 0 | 6.90× |
+| slrgex_radar_eml | 12 | 0 → 0 | 0 → 0 | 7.00× |
+| **slrgex_fuelsys** | 20 | 0 → 15 | 0 → 0 | **9.04×（最差）** |
+| 中位数 | | | | **2.12×** |
 
-### 3. 信号路由（Signal Routing）
+**怎么读这张表**：11/11 个模型的**块重叠、穿块线段、非正交线段全部降到 0**（这是硬约束）；**6/11 的交叉数不高于人工排版**。剩下的差距主要在折弯和部分模型的交叉：中位数约为人工布局的 **2.1 倍**缺陷成本，最差 `slrgex_fuelsys` 为 9.0 倍（15 vs 0 交叉）。
 
-| 动作 | 说明 |
-|---|---|
-| 按端口名自动连线 | 精确匹配子系统端口名，唯一匹配才连 |
-| Goto/From 转真实连线 | 支持跨系统、链式 Goto→From→Goto 递归解析 |
-| 跨层添加信号 | 自动补齐沿途 Inport/Outport |
-| 从上层引入输入 / 向上层引出输出 | 在上级系统新建端口并连线 |
-| 向前/向后删除信号 | 跨层清理端口、Goto/From、总线元素 |
+本工具能可靠地把"被打乱的图"修成无重叠、无穿块、全正交，**但还没有达到人工精修水平**，更不构成对 MoRe 的优势。
 
-### 4. 子系统分区（Partition）
+### 已知未达标项
 
-| 动作 | 说明 |
-|---|---|
-| 创建子系统 | 包住所选块，自动命名端口，搬运注释 |
-| 打散子系统 | 展开到上一层，恢复端口顺序/名称/注释 |
-| 拆分子系统 | 提升为父层并行兄弟，边界自动补端口 |
-| 合并子系统 | 内容+注释并入目标，名称冲突自动重命名 |
-| 向上/向下移动块 | 支持端口块与普通块混合选择 |
+| 问题 | 证据 | 影响 |
+|---|---|---|
+| 交叉仍高于人工的部分模型 | `slrgex_fuelsys` 15 vs 0、`slrgex_vdp` 6 vs 0 | 宽扇入/反馈混合的模型排布不理想 |
+| 折弯普遍偏高 | 正交化会引入拐角；`radar_eml` 折弯 4× 人工，但交叉与穿块为 0 | 图上拐角比人工多 |
+| 就地应用需显式确认 | 布局在副本上求解并发布；用户需自行打开副本对照 | 与 MoRe 的工作流不同 |
+| 长边水平槽可能回退 | `applyRoutes` 写入后逐网校验，不合格的网退回自动路由 | 部分长边折弯偏多 |
+| 反馈通道只在简单拓扑上验证 | `routeFeedbackLanes` 走底部通道；复杂反馈网会回滚 | 密集反馈模型收益有限 |
+| 车道族"保留走线"一档仍不达标 | 24 通道夹具上 `PreserveRouting=true` 交叉 799→948，被质量门拒绝（`PreserveRouting=false` 为 799→165，通过） | 保留原走线时不要用车道族 |
+| 性能未达标 | 300 块/148 块作用层自动约 28 s（目标 3 s 未达成） | 交互等待明显 |
 
-### 5. 总线操作（Bus）
+## 通用性验收
 
-| 动作 | 说明 |
-|---|---|
-| 创建总线 | Bus Creator + Bus Selector 自动重接目的地 |
-| 拆分选择器（按信号/按目的地） | 迁移输出与目的地到新选择器 |
-| 合并选择器 | 同源并集，保留全部目的地 |
-| 创建 InMap | 递归分析实际使用元素，收缩总线接口 |
+`tests/bench_layout_quality.m` 是当前的质量基准台：它同时记录**人工原始排版**、打乱输入和工具输出三组指标，并报告"缺陷成本 / 人工"的比值。之前只有"比打乱输入好"的断言，这是不够的——本版把它补上了。
 
-### 6. 接口管理（Interface）
-
-| 动作 | 说明 |
-|---|---|
-| 信号/端口前向改名 | 跨子系统传播，同步改名分支线段和端口 |
-| 移动接口端口 | 列表对话框上移/下移，外部信号跟随 |
-| 按图标文本匹配块尺寸 | Constant/Goto/From 等按字体自适应 |
-
-### 7. 数据流分析（Analyze）
-
-- 高亮所有来源 / 跳到使用点 / 跳到源
-- 按名称查找信号
-- 生成子系统签名 PDF / 有效关系 PDF
-
-### 8. 撤销/重做
-
-所有修改动作登记为一次撤销单位，按系统隔离历史。副本预览不占用原模型撤销栈。
-
----
+`tests/test_general_models.m` 仍保留"不劣于打乱输入且至少一项严格改善"的断言，作为最低门槛。
 
 ## 安装与使用
 
+要求：MATLAB/Simulink **R2023b**（其他版本未验证）。无额外运行时依赖，不需要编译。
+
 ```matlab
-% 添加到路径（不要把 +simunanju 子目录逐个加）
+% 1. 添加到路径（只加仓库根目录；不要把 +simunanju 子目录逐个加）
 addpath('E:/path/to/simunanju');
+
+% 2. 注册菜单
 sl_refresh_customizations;
+
+% 3. 自检：应当打印 37 个条目
+numel(simunanju.actions.registry())
+```
+
+装好后先跑一次干净环境验证（不依赖任何工程文件）：
+
+```matlab
+simunanju.actions.AutoLayout().metadata()      % 元数据可读
+dbtype simunanju.previewLayout                  % 包解析正确（能显示源码）
 ```
 
 进入要处理的子系统，在 **工具 → SimuNanju** 或画布右键菜单选择动作。
+
+> 布局动作不会改当前模型：它在临时副本上求解，发布一个新的 SLX 供你对照。想保留结果就另存或替换，本工具不替你覆盖。
 
 ### 脚本用法
 
@@ -116,40 +132,46 @@ r = simunanju.previewLayout(gcs, 'OutputDir', tempdir, 'OpenPreview', true);
 % 未保存图纸
 r = simunanju.previewCurrentDiagram(gcs, 'OutputDir', tempdir);
 
-% 按端口名自动连线
+% 按端口名自动连线（选中单个块时只连与该块相关的线）
 ctx = simunanju.Context(gcs, {});
-simunanju.ops.autoConnect(ctx);
+simunanju.ops.autoConnect(ctx, struct('Scope', gcb));
 
 % 创建子系统
 ctx = simunanju.Context(gcs, {get_param(gcb,'Handle')});
 simunanju.ops.createSubsystemFromBlocks(ctx, ctx.Selection, struct('Name','MySub'));
 ```
 
----
+## 回归
 
-## 验证
-
-- **29 个定向 R2023b 回归**全部通过
-- **7 个真实 Report Generator 模型**布局回归通过（F-14、气候、燃料系统、锅炉、整车、vdp、大数定律）
-- **300 / 1,020 / 2,028 块**自建复杂模型：0 重叠 / 0 穿块 / 0 非正交 / 0 交叉
-- 仿真采样误差 **0**（3,354 / 11,094 / 21,930 个标量值）
+全量套件 28 项在隔离 R2023b 进程中 **28/28 通过、0 跳过**（`artifacts/regressions-v9/regressions.json`）：
 
 ```matlab
-addpath(fullfile(root,'tests'));
-test_menu_stack; test_auto_connect; test_rename_forward;
-test_goto_chain; test_move_blocks; test_bus_line_element;
-% ... 共 29 个
+run('scripts/run_all_regressions.m')   % 结果写入 artifacts/regressions-v9/
 ```
 
----
+其中 4 项需要 300 块冻结夹具（`artifacts/` 不入库），缺少时报告为 `skip` 而不是伪装通过。
+
+## 本版修复的真实缺陷
+
+下面每一条都有对应的 R2023b 回归或测量证据：
+
+| 缺陷 | 现象 | 修复 |
+|---|---|---|
+| 分支子线不重路由 | 只对根线调 `routeLine`，子线停在旧几何上，9 块模型出现 10 处穿块 | `+layout/rerouteAll.m`：先根线再全部线；实测穿块 10→0 |
+| 长边对排序不可见 | 跨层边没有 dummy 节点，排序看不到它们 | `layeredLayout` 插入 dummy、坐标感知重心、最优保留 + 相邻交换 |
+| 层间交叉计数错 | 按全局源位置排序，不同层对的边混排 | 改为按源层分组后数逆序对 |
+| AutoConnect 误连默认名 | 两个无关端口都叫 `In1` 会被静默连上 | 默认名/空名不参与匹配；歧义名给出警告 |
+| AutoConnect 忽略菜单选择 | 选中单个块时仍处理整层 | 选择作用域生效；实测只连该块相关的线 |
+| 删总线元素误改无关总线 | 按元素名匹配全模型的 Bus Selector | 只改本总线实际馈送的 Selector；无法证明归属时在写入前中止 |
+| README 配图错误 | 5 张图是无关聊天窗口截图，其中 1 张是 MoRe 菜单；`assets/` 另有整屏截图含个人与客户信息 | 已删除；改为真实 Simulink 渲染 + 明确标注的结构示意图 |
 
 ## 项目结构
 
 ```
 simunanju/
 ├── +simunanju/           # MATLAB 包（核心代码）
-│   ├── +actions/         # 34 个 Action 子类 + registry
-│   ├── +layout/          # 布局引擎（Sugiyama、通道、扇出干线）
+│   ├── +actions/         # 37 个 Action 子类 + registry
+│   ├── +layout/          # 布局引擎（分层、通道、扇出干线、路由）
 │   ├── +metrics/         # 质量指标与门禁
 │   ├── +ops/             # 操作层（可逆编辑）
 │   ├── +analysis/        # 只读分析（遍历、PDF）
@@ -158,9 +180,10 @@ simunanju/
 │   ├── dispatch.m        # 菜单分发
 │   ├── previewLayout.m   # 布局预览入口
 │   └── ...
-├── tests/                # 29 个回归测试
+├── tests/                # 50 个回归脚本
+├── scripts/              # 配图导出、菜单结构生成、窗口定位
 ├── assets/               # LOGO、TargetLink 说明
-├── docs/images/          # README 配图
+├── docs/images/          # README 配图（真实渲染）
 ├── sl_customization.m    # Simulink 菜单注册
 ├── SPEC.md               # 功能规格（对标 MoRe 5.13）
 ├── REPORT.md             # 公开资料与证据
@@ -168,17 +191,23 @@ simunanju/
 └── README.md             # 本文件
 ```
 
----
-
 ## 技术要点
 
-- **Clean-room 设计**：不参考 MoRe 源码，仅对标公开指南的用户可见行为
+- **Clean-room 设计**：不参考 MoRe 源码，只对标公开帮助文档里的用户可见行为
 - **语义签名**：块/端口/线/Stateflow/MATLAB Function 指纹，保证布局不改拓扑
-- **质量门**：有约束折弯交换规则，保护指标严格下降才允许发布
-- **整图快照撤销**：S5/S6/S7 等破坏性操作用端口+线+Goto/From+Bus 参数快照恢复
-- **跨层连接器**：自动求共同祖先，向上补 Outport、向下补 Inport
+- **质量门**：硬计数不得增加；软指标（线长、面积、边界数）在全部硬计数持平时才可放行
+- **整图快照撤销**：破坏性操作用端口+线+Goto/From+Bus 参数快照恢复
+- **发布前收敛复核**：多轮未缓存扫描直到不再产生可接受改动，再对最终副本复验语义与样式
 
----
+## 性能
+
+小作用层（≤40 块）使用精简候选集，通道族在源图上先做无写入预检。剩余耗时主要来自每个候选一次 Simulink 加载，不是求解器本身。大模型的耗时与内存随模型规模增长，尚未做并行化。
+
+## 基准边界
+
+- 没有取得 MoRe 授权，**没有任何 MoRe 同模型的输出**，因此不作"比 MoRe 快/好 N 倍"的声明。
+- 上表的"人工基线"是 MathWorks 随包示例的原始排版，不是 MoRe 的结果。
+- 测量都在本机单次运行，未做统计显著性。
 
 ## 许可
 

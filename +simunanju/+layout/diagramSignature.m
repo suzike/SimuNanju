@@ -9,7 +9,7 @@ bs = find_system(sys,'SearchDepth',1,'FollowLinks','off','LookUnderMasks','all',
 bs = sort(bs(~strcmp(bs,sys)));
 lines = find_system(sys,'SearchDepth',1,'FindAll','on','FollowLinks','off','LookUnderMasks','all','Type','line');
 wantGeometry = nargout > 1;
-geometry = struct('positions',zeros(numel(bs),4),'segments',strings(0,1));
+geometry = struct('positions',zeros(numel(bs),4),'segments',strings(0,1),'orientations',strings(numel(bs),1));
 n = numel(bs);
 types = getParamCell(bs,'BlockType');
 commented = getParamCell(bs,'Commented');
@@ -41,9 +41,15 @@ for i = 1:n
     declared=get_param(b,'DialogParameters'); keys={};
     if ~isempty(declared),keys=behaviorKeys(behaviorMask(fieldnames(declared),behaviorKeys));keys=keys(:);end
     values=cellfun(@(f)get_param(b,f),keys,'UniformOutput',false);
+    % Orientation is a graphical attribute (it mirrors the icon and port
+    % sides); port numbers and connectivity are unchanged by it. Layout may
+    % normalise it, so it belongs to geometry, not to the semantic record.
     blocks{i} = {rel,types{i},cellfun(@(k) numel(ph.(k)),kinds), ...
-        commented{i},refs{i},keys,values,orient{i}};
-    if wantGeometry, geometry.positions(i,:) = positions{i}; end
+        commented{i},refs{i},keys,values};
+    if wantGeometry
+        geometry.positions(i,:) = positions{i};
+        geometry.orientations(i) = string(orient{i});
+    end
     for j = 1:numel(kinds)
         kind = kinds{j}; hs = ph.(kind);
         if isempty(hs), continue; end

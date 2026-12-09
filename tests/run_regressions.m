@@ -1,0 +1,76 @@
+function results = run_regressions(outDir,subset)
+%RUN_REGRESSIONS Run all regressions, or a string array of exact test names.
+% Use an isolated R2023b -batch process for the full suite (legacy Stateflow test).
+arguments
+    outDir (1,1) string = string(fullfile(tempdir,'SimuNanjuRegressions'))
+    subset string = "all"
+end
+tests = fileparts(mfilename('fullpath')); root = fileparts(tests);
+oldPath = path; restorePath = onCleanup(@() path(oldPath)); %#ok<NASGU>
+oldRng = rng; restoreRng = onCleanup(@() rng(oldRng)); %#ok<NASGU>
+addpath(root,tests,fullfile(tests,'helpers'));
+names = { 'test_metric_gate'; 'test_general_models'; 'test_layout_modes_r2023b'; ...
+    'test_incremental_refine'; 'test_layout_style'; 'test_oriented_layout'; ...
+    'test_channel_lanes'; 'test_fan_trunks'; 'test_layout_heights'; ...
+    'test_layout_preferences'; 'test_selection_contract'; 'test_refine_layout'; ...
+    'test_menu_stack'; 'test_auto_connect'; 'test_rename_forward'; ...
+    'test_goto_chain'; 'test_move_blocks'; 'test_bus_line_element'; ...
+    'test_create_subsystem'; 'test_break_subsystem'; 'test_merge_subsystems'; ...
+    'test_stateflow_signature'; 'test_comparison_and_labels'; 'test_wide_interface'; ...
+    'test_orientation_normalize'; 'test_bus_element_remove'; ...
+    'test_dirty_diagram_preview'; 'test_dirty_linked_preview' };
+if ~isequal(subset,"all")
+    assert(~isempty(subset) && all(ismember(subset(:),names)),'Unknown or empty test selection.');
+    names = cellstr(unique(subset(:),'stable'));
+end
+if any(strcmp(names,'test_stateflow_signature')) && ~batchStartupOptionUsed
+    error('simunanju:test:BatchRequired','The legacy Stateflow test closes all diagrams. Run it in an isolated R2023b -batch process.');
+end
+% This is the 24-channel SOURCE corresponding to the two accepted comparison
+% previews, not a preview and not an output directory.
+fixture = fullfile(root,'artifacts','r2023b','tpffb85edd_b61c_4ac3_8b1f_26f90627405c','snj_replay_f90627405c.slx');
+[record,runDir] = startTestEvidence(outDir,'regressions');
+results = struct('test',{},'ok',{},'seconds',{},'message',{},'status',{},'identifier',{},'stack',{});
+for k = 1:numel(names)
+    nm = names{k}; t = tic; status = 'ok'; msg = ''; id = ''; stack = [];
+    try
+        switch nm
+            case {'test_oriented_layout','test_selection_contract','test_wide_interface','test_comparison_and_labels'}
+                if ~isfile(fixture)
+                    % artifacts/ is not committed, so the frozen source is often
+                    % absent on a fresh clone. Report that, do not fake a pass.
+                    status = 'skip';
+                    msg = sprintf('Frozen source SLX missing: %s',fixture);
+                elseif strcmp(nm,'test_oriented_layout')
+                    feval(nm,fixture,runDir);
+                else
+                    feval(nm,fixture);
+                end
+            case 'test_general_models'
+                rows = test_general_models(outDir);
+                if all([rows.skipped]), status = 'skip'; msg = 'All model cases skipped; see general_models.json.'; end
+            case 'test_layout_heights'
+                test_layout_heights(runDir);
+            case 'test_stateflow_signature'
+                if isfile(fullfile(matlabroot,'toolbox','rptgenext','rptgenextdemos','slrgex_stt_boiler.slx'))
+                    test_stateflow_signature();
+                else
+                    status = 'skip'; msg = 'Stateflow demo model not installed.';
+                end
+            otherwise
+                % Includes channel_lanes() (24 channels) and layout_preferences()
+                % (default mode; never opt in to writing real preferences).
+                feval(nm);
+        end
+    catch ME
+        status = 'error'; msg = ME.message; id = ME.identifier; stack = ME.stack;
+    end
+    s = toc(t); ok = strcmp(status,'ok');
+    results(end+1) = struct('test',nm,'ok',ok,'seconds',s,'message',msg, ...
+        'status',status,'identifier',id,'stack',stack); %#ok<AGROW>
+    fprintf('%-5s %-32s %6.1fs  %s\n',upper(status),nm,s,msg);
+    record(results,k==numel(names));
+end
+fprintf('\n%d/%d passed, %d skipped, %d errors\n',nnz([results.ok]),numel(results), ...
+    nnz(strcmp({results.status},'skip')),nnz(strcmp({results.status},'error')));
+end

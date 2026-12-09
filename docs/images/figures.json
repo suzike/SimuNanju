@@ -1,0 +1,64 @@
+[
+  {
+    "model": "slrgex_stt_boiler",
+    "release": "2023b",
+    "seed": 7,
+    "strategy": "fan-trunks",
+    "inputFileChecksum": "27DD76C02FF75378F7E55E6CDDFB4B81",
+    "human": {
+      "numBlocks": 7,
+      "numBends": 6,
+      "numNonOrthogonalSegments": 0,
+      "numCrossings": 0,
+      "numBlockOverlaps": 0,
+      "numLinesCrossingBlocks": 0
+    },
+    "before": {
+      "numBlocks": 7,
+      "numBends": 12,
+      "numNonOrthogonalSegments": 0,
+      "numCrossings": 8,
+      "numBlockOverlaps": 1,
+      "numLinesCrossingBlocks": 6
+    },
+    "after": {
+      "numBlocks": 7,
+      "numBends": 7,
+      "numNonOrthogonalSegments": 0,
+      "numCrossings": 0,
+      "numBlockOverlaps": 0,
+      "numLinesCrossingBlocks": 0
+    }
+  },
+  {
+    "model": "slrgex_sf_climate_control",
+    "release": "2023b",
+    "seed": 7,
+    "strategy": "port-layers",
+    "inputFileChecksum": "96F8B368D23BF553A3368BB02C3347A1",
+    "human": {
+      "numBlocks": 20,
+      "numBends": 33,
+      "numNonOrthogonalSegments": 0,
+      "numCrossings": 4,
+      "numBlockOverlaps": 0,
+      "numLinesCrossingBlocks": 0
+    },
+    "before": {
+      "numBlocks": 20,
+      "numBends": 44,
+      "numNonOrthogonalSegments": 2,
+      "numCrossings": 107,
+      "numBlockOverlaps": 3,
+      "numLinesCrossingBlocks": 35
+    },
+    "after": {
+      "numBlocks": 20,
+      "numBends": 74,
+      "numNonOrthogonalSegments": 0,
+      "numCrossings": 8,
+      "numBlockOverlaps": 0,
+      "numLinesCrossingBlocks": 0
+    }
+  }
+]

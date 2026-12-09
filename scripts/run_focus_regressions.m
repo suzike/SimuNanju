@@ -1,0 +1,9 @@
+% Focused regression subset after the orientation/signature change.
+root = fileparts(fileparts(mfilename('fullpath')));
+addpath(root, fullfile(root,'tests'), fullfile(root,'tests','helpers'));
+out = fullfile(root,'artifacts','regressions-v8');
+subset = ["test_orientation_normalize","test_metric_gate","test_stateflow_signature", ...
+    "test_dirty_diagram_preview","test_dirty_linked_preview","test_auto_connect", ...
+    "test_bus_line_element","test_bus_element_remove","test_layout_style", ...
+    "test_refine_layout","test_layout_heights"];
+run_regressions(out, subset);

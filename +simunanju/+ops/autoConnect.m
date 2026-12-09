@@ -3,18 +3,30 @@ function report=autoConnect(ctx,opts)
 % Sources: subsystem output ports (inside Outport block names) and Inport blocks.
 % Sinks: subsystem input ports (inside Inport block names) and Outport blocks.
 % Only an unconnected sink with exactly one matching source is connected.
+% Unnamed ports and Simulink's automatic names (In1, Out4, ...) are never
+% matched: two unrelated ports both called 'In1' would otherwise be wired
+% together silently. Set ConnectDefaultNames=true to opt back in.
+% Scope: a block path restricts the pass to lines touching that block.
 arguments
     ctx
     opts (1,1) struct = struct()
 end
-defaults=struct('IgnoreCase',false);
+defaults=struct('IgnoreCase',false,'ConnectDefaultNames',false,'Scope','');
 for f=reshape(fieldnames(defaults),1,[])
     if ~isfield(opts,f{1}), opts.(f{1})=defaults.(f{1}); end
 end
-report=struct('added',strings(0,1),'ambiguous',strings(0,1),'alreadyConnected',0,'dryRun',ctx.DryRun);
+report=struct('added',strings(0,1),'ambiguous',strings(0,1),'alreadyConnected',0, ...
+    'skippedDefaultNames',strings(0,1),'dryRun',ctx.DryRun);
 if ctx.DryRun, return; end
 sys=char(ctx.SystemPath);
 blocks=find_system(sys,'SearchDepth',1,'Type','Block'); blocks=blocks(~strcmp(blocks,sys));
+scopeBlock='';
+if ~isempty(opts.Scope)
+    scopeBlock=char(opts.Scope);
+    if ~ismember(scopeBlock,blocks)
+        error('simunanju:autoConnect:Scope','Scope 必须是本层的直接子块：%s',scopeBlock);
+    end
+end
 srcName=strings(0,1); srcSpec=strings(0,1);
 snkName=strings(0,1); snkSpec=strings(0,1);
 for k=1:numel(blocks)
@@ -39,9 +51,19 @@ for k=1:numel(blocks)
 end
 pairs=strings(0,2);
 for i=1:numel(snkName)
+    if ~opts.ConnectDefaultNames && isDefaultName(snkName(i))
+        report.skippedDefaultNames(end+1,1)=snkName(i); %#ok<AGROW>
+        continue
+    end
     if opts.IgnoreCase, m=find(strcmpi(srcName,snkName(i))); else, m=find(srcName==snkName(i)); end
+    if ~opts.ConnectDefaultNames
+        m=m(~arrayfun(@(s) isDefaultName(s), srcName(m)));
+    end
     if numel(m)~=1
         if numel(m)>1, report.ambiguous(end+1,1)=snkName(i); end
+        continue
+    end
+    if ~isempty(scopeBlock) && ~touchesScope(srcSpec(m),snkSpec(i),scopeBlock)
         continue
     end
     parts=split(snkSpec(i),"/"); b=strjoin(parts(1:end-1),"/"); p=str2double(parts(end));
@@ -64,6 +86,19 @@ end
 function s=relSpec(spec,sys)
 s=spec;
 if startsWith(s,string(sys)+"/"), s=extractAfter(s,strlength(string(sys))+1); end
+end
+
+function tf=isDefaultName(name)
+% Simulink's automatic port names carry no user intent: matching them wires
+% unrelated ports together. Empty/whitespace names are equally meaningless.
+s=strtrim(char(name));
+tf=isempty(s) || ~isempty(regexp(s,'^(In|Out)\d+$','once'));
+end
+
+function tf=touchesScope(srcSpec,snkSpec,scopeBlock)
+% A scoped pass only connects lines whose source or sink belongs to the block.
+sb=string(scopeBlock);
+tf=startsWith(srcSpec,sb+"/") || startsWith(snkSpec,sb+"/") || srcSpec==sb || snkSpec==sb;
 end
 
 function removeAt(pairs)

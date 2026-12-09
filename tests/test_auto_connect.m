@@ -27,6 +27,13 @@ ctx2=simunanju.Context(mdl,{});
 r2=simunanju.ops.autoConnect(ctx2,struct('IgnoreCase',false));
 assert(any(r2.ambiguous=="sigOut"),'Ambiguous name was not reported.');
 assert(get_param(get_param([mdl '/B'],'PortHandles').Inport(1),'Line')==-1,'Ambiguous name was connected.');
+% Scope comes from the actual menu selection, not just a manual option.
+ctx2.undoStack().undo();
+set_param([mdl '/A'],'Selected','on');
+simunanju.dispatch('autoConnect',mdl);
+assert(get_param(get_param([mdl '/A'],'PortHandles').Inport(1),'Line')>0);
+assert(get_param(get_param([mdl '/outB'],'PortHandles').Inport(1),'Line')==-1, ...
+    'Selected A connected an unrelated B -> outB pair.');
 fprintf('test_auto_connect: all assertions passed\n');
 end
 

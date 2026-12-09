@@ -177,6 +177,7 @@ end
 
 function trial=measureTrial(file,model,suffix,mode,opt,c,baseline,seed,bestKey)
 trial=struct('strategy',char(mode),'accepted',false,'reason','','metrics',[],'seconds',NaN,'errorId','');
+applyNote='';   % graphical normalisation reported by applyCandidate, if any
 probe=load_system(file); sanitizeCallbacks(probe); cleanup=onCleanup(@() closeOwned(probe)); scope=[model suffix]; semantic=c.semantic;
 % The caller asserts the trial copy's file checksum equals the pass input, and
 % that input's semantic signature and selection guard were verified when it was
@@ -240,13 +241,20 @@ try
             simunanju.layout.routeTerminalSegments(scope,allowance,opt.IsCancelled);
         end
     else
-        applyCandidate(scope,mode,opt);
+        applyNote=applyCandidate(scope,mode,opt);
     end
     if c.wantsStyle, simunanju.layout.applyLayoutStyle(scope,c.names,c.style); end
 catch ME
-    trial.reason=sprintf('候选执行失败：%s',ME.message); trial.errorId=ME.identifier; return
+    % Keep the innermost frame: "candidate failed" alone made a one-line bug
+    % take a debug session to locate.
+    where='';
+    if ~isempty(ME.stack)
+        where=sprintf(' [%s:%d]',ME.stack(1).name,ME.stack(1).line);
+    end
+    trial.reason=sprintf('候选执行失败：%s%s',ME.message,where); trial.errorId=ME.identifier; return
 end
 [trial.accepted,trial.reason,trial.metrics]=judge(scope,mode,opt,c,baseline);
+if ~isempty(applyNote), trial.reason=[applyNote '；' trial.reason]; end
 if ~trial.accepted, return; end
 % Only a candidate that can become the new best is worth saving and reloading;
 % a gate-passing but dominated candidate stays an in-memory measurement.
@@ -294,8 +302,11 @@ function tf=cancelled(opts)
 tf=~isempty(opts.IsCancelled) && opts.IsCancelled();
 end
 
-function applyCandidate(scope,mode,opt)
+function note = applyCandidate(scope,mode,opt)
 % Runs only against a disposable fresh file; do not use on a caller's model.
+% note describes a graphical normalisation the candidate applied, so the user
+% is told why block icons changed; empty when nothing was mirrored.
+note='';
 if mode=="refine-routing"
     simunanju.layout.straightenDetours(scope); return
 end
@@ -312,15 +323,27 @@ end
 if mode == "lane-refine" || mode == "deconflict"
     simunanju.layout.refineLanes(scope,mode=="deconflict"); return
 end
+g = []; routeInfo = [];
 if mode ~= "route-only"
+    % A block drawn with Orientation='left' has its inputs on the right; two
+    % right-facing ports cannot be joined without a loop at any x ordering, so
+    % mirror it before the column layout. Graphical only: port numbers,
+    % parameters and connectivity are untouched.
+    if ismember(mode,["port-layers","anchored-columns"])
+        [flipped,unflip]=simunanju.layout.normalizeOrientation(scope); %#ok<ASGLU>
+        if flipped>0
+            note=sprintf('已镜像 %d 个反向块（仅图形方向，端口与连接不变）',flipped);
+        end
+    end
     g = simunanju.layout.buildGraph(scope); n = numel(g.blocks);
     if n > 0
         pos = cell2mat(cellfun(@(p) get_param(p,'Position'),g.blocks(:),'UniformOutput',false));
         roots = g.rootNodes; % all immediate consumers of the diagram's input ports
-        xy = simunanju.layout.layeredLayout(n,g.sz,g.edges,'HGap',opt.HGap,'VGap',opt.VGap, ...
+        org = min(pos(:,1:2),[],1);
+        [xy, linfo] = simunanju.layout.layeredLayout(n,g.sz,g.edges,'HGap',opt.HGap,'VGap',opt.VGap, ...
             'NIn',g.nIn,'NOut',g.nOut,'InOffset',g.inOffset,'OutOffset',g.outOffset, ...
             'RootNodes',unique(roots,'stable'),'OrderIterations',opt.OrderIterations);
-        xy = round(xy) + min(pos(:,1:2),[],1);
+        xy = round(xy) + org;
         if mode == "anchored-columns"
             % Preserve existing swimlane order while resolving overlaps within each rank.
             for x = unique(xy(:,1)).'
@@ -330,20 +353,36 @@ if mode ~= "route-only"
                     b=ids(j); xy(b,2)=max(pos(b,2),y); y=xy(b,2)+g.sz(b,2)+opt.VGap;
                 end
             end
+            linfo = [];   % re-sorted y invalidates the channel routes
         end
         for k=1:n
             proposed=[xy(k,:) xy(k,:)+g.sz(k,:)];
             if ~isequal(pos(k,:),proposed), set_param(g.blocks{k},'Position',proposed); end
         end
         positionPorts(g,xy,opt);
+        if ~isempty(linfo) && isfield(linfo,'routes')
+            rt = linfo.routes;
+            for k=1:numel(rt)
+                if ~isempty(rt{k}), rt{k} = round(rt{k} + org); end
+            end
+            linfo.routes = rt; routeInfo = linfo;
+        end
     end
 end
-% Route the existing root lines. No delete_line/add_line and no stale branch handles.
-ls = find_system(scope,'SearchDepth',1,'FindAll','on','LookUnderMasks','all','FollowLinks','off','Type','line');
-if ~isempty(ls)
-    parents = arrayfun(@(l) get_param(l,'LineParent'),ls);
-    roots = ls(parents==-1);
-    if ~isempty(roots), Simulink.BlockDiagram.routeLine(roots); end
+% Route the existing root lines AND their branch children. Routing only the
+% roots leaves children on the pre-move geometry, which reads as lines through
+% blocks. No delete_line/add_line and no stale branch handles.
+simunanju.layout.rerouteAll(scope);
+% The auto-router still crosses lines that the ordering kept apart; write the
+% solver's channel polylines over the forward nets when they are available.
+if ~isempty(routeInfo)
+    simunanju.layout.applyRoutes(scope,g,routeInfo);
+end
+% Feedback nets drawn through the middle of the diagram cross every forward
+% run; give them a lane below the blocks. Only Points change, and a lane that
+% would hit a block is reverted inside the pass.
+if mode ~= "refine-routing" && mode ~= "lane-refine" && mode ~= "deconflict"
+    simunanju.layout.routeFeedbackLanes(scope);
 end
 end
 

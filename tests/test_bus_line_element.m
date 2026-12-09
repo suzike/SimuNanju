@@ -9,7 +9,8 @@ for k=1:3
     add_block('built-in/Outport',sprintf('%s/O%d',mdl,k),'Position',[520 40+80*(k-1) 550 54+80*(k-1)]);
 end
 add_block('built-in/BusCreator',[mdl '/BC'],'Position',[170 60 210 220],'Inputs','3');
-add_block('built-in/BusSelector',[mdl '/BS'],'Position',[290 70 330 210]);
+add_block('built-in/BusSelector',[mdl '/BS'],'Position',[290 70 330 210], ...
+    'OutputSignals','e1,e2,e3');
 add_line(mdl,'BC/1','BS/1');
 for k=1:3
     add_line(mdl,sprintf('G%d/1',k),sprintf('BC/%d',k));
@@ -17,13 +18,26 @@ for k=1:3
     set_param(l,'Name',char("e"+string(k)));
     add_line(mdl,sprintf('BS/%d',k),sprintf('O%d/1',k));
 end
-set_param([mdl '/BS'],'OutputSignals','e1,e2,e3');
+% A separate, live bus with the same leaf name must not be edited.
+add_block('built-in/BusCreator',[mdl '/OtherBus'],'Inputs','2','Position',[170 330 210 410]);
+add_block('built-in/BusSelector',[mdl '/OtherSel'],'OutputSignals','e2,other','Position',[290 330 330 410]);
+for j=1:2
+    src=sprintf('X%d',j); dst=sprintf('Z%d',j); y=310+70*j;
+    add_block('built-in/Constant',[mdl '/' src],'Position',[40 y 80 y+20]);
+    add_block('built-in/Terminator',[mdl '/' dst],'Position',[520 y 540 y+20]);
+    names={'e2','other'};
+    set_param(add_line(mdl,[src '/1'],sprintf('OtherBus/%d',j)),'Name',names{j});
+    add_line(mdl,sprintf('OtherSel/%d',j),[dst '/1']);
+end
+add_line(mdl,'OtherBus/1','OtherSel/1');
 % Select the bus line between BC and BS.
 busLine=get_param(get_param([mdl '/BC'],'PortHandles').Outport(1),'Line');
 ctx=simunanju.Context(mdl,{});
 ctx.SelectedLines=busLine;
 r=simunanju.ops.removeBusElement(ctx,busLine,"e2");
-assert(r.element=="e2",'Wrong element reported.');
+assert(strcmp(get_param([mdl '/OtherSel'],'OutputSignals'),'e2,other') && connected([mdl '/Z1'],'in'), ...
+    'Deleting e2 on BC mutated the unrelated e2 selector.');
+assert(r.element=="e2" && r.updatedSelectors==1,'Wrong element/selector count reported.');
 assert(~connected([mdl '/O2'],'in'),'O2 still connected after element removal.');
 assert(connected([mdl '/O1'],'in')&&connected([mdl '/O3'],'in'),'Other elements affected.');
 assert(string(get_param([mdl '/BS'],'OutputSignals'))=="e1,e3",'Selector not updated.');

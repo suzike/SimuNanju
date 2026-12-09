@@ -14,7 +14,10 @@ function [xy, info] = layeredLayout(n, sz, edges, opts)
 %   RootNodes：优先作为 DFS 入口的核心块索引（1 基，例如 G.rootNodes）。
 %   无提示时优先自然源、首输入或其他输入没有内部驱动的块；再按索引破平局。
 %   回边不参与分层；对齐始终使用信号的实际源/目标。xy 为各块左上角。
-%   info.crossings 统计相邻层前向边的块序交叉，不是最终布线交叉数。
+%
+%   跨越多层的边会插入 dummy 节点参与排序与坐标分配，因此长边不再对
+%   交叉最小化不可见。层内排序用坐标感知重心 + 最优保留 + 相邻交换。
+%   info.crossings 统计展开图上相邻层前向边的序交叉。
 
 arguments
     n (1,1) double {mustBeReal,mustBeFinite,mustBeInteger,mustBeNonnegative}
@@ -29,6 +32,8 @@ arguments
     opts.InOffset cell = {}
     opts.OutOffset cell = {}
     opts.RootNodes double {mustBeInteger,mustBePositive} = []
+    opts.DummyGap (1,1) double {mustBeReal,mustBeFinite} = -1   % <0 = auto
+    opts.Transpose (1,1) logical = true
 end
 
 if n == 0 && isequal(size(sz), [0 0]), sz = zeros(0,2); end
@@ -55,7 +60,7 @@ src = e(keep,1); dst = e(keep,2); inPort = e(keep,4);
 outY = outY(keep); inY = inY(keep);
 m = numel(src);
 xy = zeros(n,2);
-info = struct('layers', 0, 'reversedEdges', 0, 'crossings', 0);
+info = struct('layers', 0, 'reversedEdges', 0, 'crossings', 0, 'dummies', 0);
 if n == 0, return; end
 
 edgeIds = (1:m)';
@@ -105,80 +110,314 @@ end
 L = max(layer);
 info.layers = L;
 
-% ---------------- 3. 层内排序 ----------------
-order = groupRows(layer, (1:n)', L);
-crowded = find(cellfun(@numel, order) > 1);
-posIn = ones(n,1);
-for l = crowded'
-    posIn(order{l}) = 1:numel(order{l});
+% ---------------- 3. 展开长边：插入 dummy 节点 ----------------
+% 每条跨 span>1 的前向边变成 span 段相邻边。dummy 参与排序与坐标分配，
+% 使长边不再绕过中间层；回边保持原样（只用于对齐，不参与分层排序）。
+fwdIdx = find(~back);
+fsrc = src(fwdIdx); fdst = dst(fwdIdx);
+fOutY = outY(fwdIdx); fInY = inY(fwdIdx);
+span = layer(fdst) - layer(fsrc);
+needDummy = span > 1;
+nDummy = sum(max(span(needDummy) - 1, 0));
+N = n + nDummy;
+info.dummies = nDummy;
+
+% 展开图的节点尺寸：dummy 用极小高度，避免把真实块撑开。
+dummyH = 2;
+szN = [sz; repmat([1 dummyH], nDummy, 1)];
+isDummy = [false(n,1); true(nDummy,1)];
+layerN = [layer; zeros(nDummy,1)];
+% 每条展开边记录其“线 y”相对两端节点顶的偏移。
+% 预分配：展开后边数 = sum(max(span,1))，避免逐条增长在大图上退化为 O(m^2)。
+totalSeg = sum(max(span,1));
+esrc = zeros(totalSeg,1); edst = zeros(totalSeg,1);
+eSrcOff = zeros(totalSeg,1); eDstOff = zeros(totalSeg,1);
+next = n; w = 0;
+chains = cell(numel(fsrc),1);   % 每条前向边的展开节点链，供通道路由使用
+for k = 1:numel(fsrc)
+    a = fsrc(k); b = fdst(k); s = span(k);
+    if s <= 1
+        w = w + 1;
+        esrc(w) = a; edst(w) = b;
+        eSrcOff(w) = fOutY(k); eDstOff(w) = fInY(k);
+        chains{k} = [a; b];
+        continue
+    end
+    % 线在整条链上保持同一绝对 y：src 端口 -> dummy 中心 -> ... -> dst 端口
+    chain = zeros(s-1,1);
+    for j = 1:s-1
+        next = next + 1; chain(j) = next;
+        layerN(next) = layer(a) + j;
+    end
+    nodes = [a; chain; b];
+    chains{k} = nodes;
+    offs = [fOutY(k); repmat(dummyH/2, s-1, 1); fInY(k)];
+    for j = 1:numel(nodes)-1
+        w = w + 1;
+        esrc(w) = nodes(j); edst(w) = nodes(j+1);
+        eSrcOff(w) = offs(j); eDstOff(w) = offs(j+1);
+    end
 end
-delta = outY - inY;  % 对齐时 y(dst) = y(src) + delta
-bias = delta / (2 * max(1, max(sz(:,2)) + opts.VGap));
-for it = 1:opts.OrderIterations
-    if isempty(crowded), break; end
-    if mod(it,2) == 1
-        sweep = crowded(crowded > 1); incident = fwdIn; peer = src; shift = bias;
-    else
-        sweep = flipud(crowded(crowded < L)); incident = fwdOut; peer = dst; shift = -bias;
+M = numel(esrc);
+if M == 0
+    % 无边：仍按层堆叠给出确定坐标。
+    order = groupRows(layer, (1:n)', L);
+    y = zeros(n,1);
+    for l = 1:L
+        nodes = order{l};
+        y(nodes) = cumsum([0; sz(nodes(1:end-1),2) + opts.VGap]);
     end
-    for l = sweep'
-        order{l} = resortByBarycenter(order{l}, incident, peer, shift, posIn);
-        posIn(order{l}) = 1:numel(order{l});
-    end
+    maxW = accumarray(layer, sz(:,1), [L 1], @max);
+    layerX = cumsum([0; maxW(1:end-1,1) + opts.HGap]);
+    xy = [layerX(layer), y - min(y)];
+    return
 end
 
-% ---------------- 4a. x 坐标 ----------------
-maxW = accumarray(layer, sz(:,1), [L 1], @max);
+NoutE = groupRows(esrc, (1:M)', N);
+NinE  = groupRows(edst, (1:M)', N);
+orderN = groupRows(layerN, (1:N)', L);
+
+% ---------------- 4. 层内排序：坐标感知重心 + 最优保留 + 相邻交换 ----------------
+% 初始序：真实块按原有索引，dummy 按其源节点位置插入，保证确定性。
+posN = zeros(N,1);
+for l = 1:L
+    nodes = orderN{l};
+    [~, ix] = sortrows([isDummy(nodes), nodes]);
+    orderN{l} = nodes(ix);
+    posN(orderN{l}) = 1:numel(nodes);
+end
+% 重心用“上一轮的实际 y 估计”而非纯序号：块高不同，序号重心会偏。
+% 初始 y 用层内堆叠，之后每轮用上一轮坐标刷新。
+yEst = zeros(N,1);
+for l = 1:L
+    nodes = orderN{l};
+    yEst(nodes) = cumsum([0; szN(nodes(1:end-1),2) + opts.VGap]);
+end
+bestOrder = orderN; bestCross = inf;
+deltaN = eSrcOff - eDstOff;   % y(dst) = y(src) + deltaN
+for it = 1:max(opts.OrderIterations,1)
+    if mod(it,2) == 1
+        sweep = 2:L; incident = NinE; peer = esrc; sgn = 1;
+    else
+        sweep = L-1:-1:1; incident = NoutE; peer = edst; sgn = -1;
+    end
+    for l = sweep
+        nodes = orderN{l};
+        if numel(nodes) < 2, continue; end
+        bc = zeros(numel(nodes),1);
+        for i = 1:numel(nodes)
+            v = nodes(i); k = incident{v};
+            if isempty(k)
+                bc(i) = yEst(v) + szN(v,2)/2;
+            else
+                % 邻居中心 +/- 端口偏移差，得到本节点期望中心
+                bc(i) = median(yEst(peer(k)) + szN(peer(k),2)/2 + sgn*deltaN(k));
+            end
+        end
+        [~, ix] = sort(bc);   % 稳定排序：相同重心保留上一轮顺序
+        orderN{l} = nodes(ix);
+        posN(orderN{l}) = 1:numel(nodes);
+        % 刷新本层 y 估计，供下一层重心使用
+        yEst(orderN{l}) = cumsum([0; szN(orderN{l}(1:end-1),2) + opts.VGap]);
+    end
+    if opts.Transpose
+        orderN = transposePass(orderN, NoutE, NinE, esrc, edst, posN, layerN, L);
+        for l = 1:L, posN(orderN{l}) = 1:numel(orderN{l}); end
+    end
+    c = countCrossingsExpanded(esrc, edst, posN, layerN);
+    if c < bestCross
+        bestCross = c; bestOrder = orderN;
+    end
+    if c == 0, break; end
+end
+orderN = bestOrder;
+for l = 1:L, posN(orderN{l}) = 1:numel(orderN{l}); end
+
+% ---------------- 5. x 坐标：层宽 + 通道 ----------------
+maxW = accumarray(layerN, szN(:,1), [L 1], @max);
 layerX = cumsum([0; maxW(1:end-1,1) + opts.HGap]);
 
-% ---------------- 4b. y 坐标：初始堆叠 ----------------
-spacing = zeros(n,1);
-for l = crowded'
-    nodes = order{l};
-    spacing(nodes) = cumsum([0; sz(nodes(1:end-1),2) + opts.VGap]);
+% ---------------- 6. y 坐标：端口对齐的保序回归 ----------------
+% dummy 之间用较小间距，避免多条长边被无谓撑开。
+dg = opts.DummyGap;
+if dg < 0, dg = max(6, opts.VGap/4); end
+gapN = opts.VGap * ones(N,1);
+for l = 1:L
+    nodes = orderN{l};
+    for i = 1:numel(nodes)-1
+        if isDummy(nodes(i)) && isDummy(nodes(i+1))
+            gapN(nodes(i)) = dg;
+        end
+    end
 end
-y = spacing;
-
-% ---------------- 4c. y 坐标：端口对齐的保序回归 ----------------
-% 首遍只从上游传播：可行的单链无需迭代就能拉直。后续交替扫描，
-% 收集每个实际分支和回边的两端约束；单节点层也可自由上下移动。
-for pass = 1:opts.SmoothPasses
-    if m == 0, break; end
+% 每层的最小前缀偏移（含 dummy 小间距）
+offN = zeros(N,1);
+for l = 1:L
+    nodes = orderN{l};
+    h = szN(nodes,2); g = gapN(nodes);
+    offN(nodes) = cumsum([0; h(1:end-1) + g(1:end-1)]);
+end
+y = offN;
+for pass = 1:max(opts.SmoothPasses,1)
+    if M == 0, break; end
     before = y;
     if mod(pass,2) == 1, sweep = 1:L; else, sweep = L:-1:1; end
     for l = sweep
-        nodes = order{l};
+        nodes = orderN{l};
         des = y(nodes);
         for i = 1:numel(nodes)
             v = nodes(i);
             if pass == 1
-                a = fwdIn{v};
-                cand = y(src(a)) + delta(a);
+                a = NinE{v};
+                if isempty(a), continue; end
+                cand = y(esrc(a)) + deltaN(a);
             else
-                a = inE{v}; b = outE{v};
-                cand = [y(src(a)) + delta(a); y(dst(b)) - delta(b)];
+                a = NinE{v}; b = NoutE{v};
+                cand = [y(esrc(a)) + deltaN(a); y(edst(b)) - deltaN(b)];
             end
+            if isempty(cand), continue; end
             if isscalar(cand)
                 des(i) = cand;
-            elseif ~isempty(cand)
+            else
                 des(i) = median(cand);
             end
         end
         if isscalar(nodes)
             y(nodes) = des;
         else
-            off = spacing(nodes);
-            y(nodes) = pava(des - off) + off;
+            % 保序回归：约束 y(i+1) >= y(i) + h_i + gap_i
+            y(nodes) = pava(des - offN(nodes)) + offN(nodes);
         end
     end
-    if all(abs(y(dst) - y(src) - delta) < 1e-9) || (pass > 1 && isequal(y, before))
-        break
-    end
+    if pass > 1 && isequal(y, before), break; end
 end
 
-xy = [layerX(layer), y - min(y)];
+yShift = min(y(1:n));
+xy = [layerX(layer), y(1:n) - yShift];
 if nargout > 1
-    info.crossings = countCrossings(layer, src(~back), dst(~back), posIn);
+    info.crossings = countCrossingsExpanded(esrc, edst, posN, layerN);
+    info.routes = buildRoutes(m, back, fwdIdx, chains, layerN, layerX, ...
+        opts.HGap, y, szN, outY, inY, layer, yShift);
+end
+end
+
+function routes = buildRoutes(m, back, fwdIdx, chains, layerN, layerX, HGap, y, szN, outY, inY, layer, yShift)
+% 每条前向边的正交路径：源端口 -> 列间通道 -> 各 dummy 所在列的预留水平槽
+% -> 目的列前通道 -> 目的端口。列间通道与 dummy 槽都不含块，故按构造不穿块。
+% 回边留空，由 routeFeedbackLanes 单独走底部通道。
+routes = cell(m,1);
+fwdMap = zeros(m,1); fwdMap(fwdIdx) = 1:numel(fwdIdx);
+for k = 1:m
+    if back(k), continue; end
+    nodes = chains{fwdMap(k)};
+    a = nodes(1); b = nodes(end);
+    S = [layerX(layer(a)) + szN(a,1), y(a) + outY(k) - yShift];
+    D = [layerX(layer(b)), y(b) + inY(k) - yShift];
+    tg = zeros(numel(nodes)-1, 2);
+    for j = 2:numel(nodes)-1
+        d = nodes(j);
+        tg(j-1,:) = [layerX(layerN(d)) - HGap/2, y(d) + szN(d,2)/2 - yShift];
+    end
+    tg(end,:) = [layerX(layer(b)) - HGap/2, D(2)];
+    P = S; curX = S(1); curY = S(2);
+    for t = 1:size(tg,1)
+        cx = tg(t,1); ty = tg(t,2);
+        if abs(cx - curX) > 1e-9
+            P = [P; cx, curY]; curX = cx; %#ok<AGROW>
+        end
+        if abs(ty - curY) > 1e-9
+            P = [P; cx, ty]; curY = ty; %#ok<AGROW>
+        end
+    end
+    P = [P; D]; %#ok<AGROW>
+    routes{k} = simplifyPoly(P);
+end
+end
+
+function Q = simplifyPoly(P)
+% 去掉重复点与共线中间点，保留正交折线形状。
+keep = true(size(P,1),1);
+for i = 2:size(P,1)
+    if all(abs(P(i,:) - P(i-1,:)) < 1e-9), keep(i) = false; end
+end
+P = P(keep,:);
+if size(P,1) < 3, Q = P; return; end
+keep = true(size(P,1),1);
+for i = 2:size(P,1)-1
+    u = P(i,:) - P(i-1,:); v = P(i+1,:) - P(i,:);
+    if abs(u(1)*v(2) - u(2)*v(1)) < 1e-9 && (u*v') > 0
+        keep(i) = false;
+    end
+end
+Q = P(keep,:);
+end
+
+% ======================================================================
+function orderN = transposePass(orderN, outE, inE, esrc, edst, posN, layerN, L)
+% 相邻交换：若交换后局部交叉严格下降则接受。每层最多扫两遍。
+for l = 1:L
+    nodes = orderN{l};
+    if numel(nodes) < 2, continue; end
+    for sweep = 1:2
+        improved = false;
+        for i = 1:numel(nodes)-1
+            a = nodes(i); b = nodes(i+1);
+            c0 = localCross(a,b,outE,inE,esrc,edst,posN,layerN);
+            posN(a) = i+1; posN(b) = i;
+            c1 = localCross(a,b,outE,inE,esrc,edst,posN,layerN);
+            if c1 < c0
+                nodes([i i+1]) = [b a];
+                improved = true;
+            else
+                posN(a) = i; posN(b) = i+1;
+            end
+        end
+        if ~improved, break; end
+    end
+    orderN{l} = nodes;
+end
+end
+
+function c = localCross(a,b,outE,inE,esrc,edst,posN,layerN)
+% 只统计与 a、b 相连、且位于同一层对的边对之间的交叉。
+c = 0;
+ka = [outE{a}; inE{a}]; kb = [outE{b}; inE{b}];
+for i = 1:numel(ka)
+    e1 = ka(i); u1 = esrc(e1); v1 = edst(e1);
+    for j = 1:numel(kb)
+        e2 = kb(j); u2 = esrc(e2); v2 = edst(e2);
+        if u1 == u2 || v1 == v2, continue; end
+        if layerN(u1) ~= layerN(u2), continue; end
+        if (posN(u1) - posN(u2)) * (posN(v1) - posN(v2)) < 0
+            c = c + 1;
+        end
+    end
+end
+end
+
+function c = countCrossingsExpanded(esrc, edst, posN, layerN)
+% 展开图上所有边都相邻。层内位置每层独立编号，必须按源层分组后再数逆序，
+% 否则不同层对的边会混排，得到错误的交叉数。
+c = 0;
+if isempty(esrc), return; end
+srcLayer = layerN(esrc);
+pairs = sortrows([srcLayer, posN(esrc), posN(edst)]);
+bounds = [1; find(diff(pairs(:,1))) + 1; size(pairs,1) + 1];
+for b = 1:numel(bounds)-1
+    tgt = pairs(bounds(b):bounds(b+1)-1,3);
+    if issorted(tgt), continue; end
+    width = max(tgt); tree = zeros(width,1);
+    for i = 1:numel(tgt)
+        t = tgt(i); le = 0;
+        while t > 0
+            le = le + tree(t); t = bitand(t, t-1);
+        end
+        c = c + (i-1-le);
+        t = tgt(i);
+        while t <= width
+            tree(t) = tree(t) + 1; t = bitor(t, t-1) + 1;
+        end
+    end
 end
 end
 
@@ -228,16 +467,6 @@ lengths = diff([first; numel(key) + 1]);
 groups(key(first)) = mat2cell(values(ix), lengths, 1);
 end
 
-function ord = resortByBarycenter(ord, incident, peer, shift, posIn)
-bc = posIn(ord);
-for i = 1:numel(ord)
-    k = incident{ord(i)};
-    if ~isempty(k), bc(i) = mean(posIn(peer(k)) + shift(k)); end
-end
-[~, ix] = sort(bc);  % 稳定排序：相同重心保留上一轮顺序
-ord = ord(ix);
-end
-
 % ======================================================================
 function z = pava(y)
 % 非降保序回归（最小二乘，等权重块合并）
@@ -257,33 +486,5 @@ z = zeros(n,1); k = 0;
 for i = 1:top
     z(k+1:k+cnt(i)) = vals(i);
     k = k + cnt(i);
-end
-end
-
-% ======================================================================
-function c = countCrossings(layer, src, dst, posIn)
-% 相邻两层间的严格逆序对。同源按目标升序，同源或同目标都不算交叉。
-c = 0;
-adjacent = layer(dst) == layer(src) + 1;
-src = src(adjacent); dst = dst(adjacent);
-if ~any(posIn(src) > 1) || ~any(posIn(dst) > 1), return; end
-pairs = sortrows([layer(src), posIn(src), posIn(dst)]);
-bounds = [1; find(diff(pairs(:,1))) + 1; size(pairs,1) + 1];
-for l = 1:numel(bounds)-1
-    target = pairs(bounds(l):bounds(l+1)-1,3);
-    if issorted(target), continue; end
-    % 前缀计数树：每条边 O(log 层宽)，不两两枚举。
-    width = max(target); tree = zeros(width,1);
-    for i = 1:numel(target)
-        t = target(i); le = 0;
-        while t > 0
-            le = le + tree(t); t = bitand(t, t-1);
-        end
-        c = c + (i-1-le);
-        t = target(i);
-        while t <= width
-            tree(t) = tree(t) + 1; t = bitor(t, t-1) + 1;
-        end
-    end
 end
 end
