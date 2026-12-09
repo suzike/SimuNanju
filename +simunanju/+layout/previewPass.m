@@ -329,7 +329,7 @@ if mode ~= "route-only"
     % right-facing ports cannot be joined without a loop at any x ordering, so
     % mirror it before the column layout. Graphical only: port numbers,
     % parameters and connectivity are untouched.
-    if ismember(mode,["port-layers","anchored-columns"])
+    if ismember(mode,["port-layers","port-layers-balanced","anchored-columns"])
         [flipped,unflip]=simunanju.layout.normalizeOrientation(scope); %#ok<ASGLU>
         if flipped>0
             note=sprintf('已镜像 %d 个反向块（仅图形方向，端口与连接不变）',flipped);
@@ -342,7 +342,8 @@ if mode ~= "route-only"
         org = min(pos(:,1:2),[],1);
         [xy, linfo] = simunanju.layout.layeredLayout(n,g.sz,g.edges,'HGap',opt.HGap,'VGap',opt.VGap, ...
             'NIn',g.nIn,'NOut',g.nOut,'InOffset',g.inOffset,'OutOffset',g.outOffset, ...
-            'RootNodes',unique(roots,'stable'),'OrderIterations',opt.OrderIterations);
+            'RootNodes',unique(roots,'stable'),'OrderIterations',opt.OrderIterations, ...
+            'BalanceLayers',mode=="port-layers-balanced");
         xy = round(xy) + org;
         if mode == "anchored-columns"
             % Preserve existing swimlane order while resolving overlaps within each rank.

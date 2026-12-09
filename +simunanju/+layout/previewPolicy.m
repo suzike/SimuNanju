@@ -1,10 +1,10 @@
 function policy=previewPolicy(scope,opt)
 % Construct a reproducible scope/strategy contract before touching any copy.
 fullAuto=["channel-lanes","channel-keep-fit","channel-routed","channel-fit","channel-branches", ...
-    "port-layers","anchored-columns","lane-refine","route-only","direct-paths","best-local","fan-trunks"];
+    "port-layers","port-layers-balanced","anchored-columns","lane-refine","route-only","direct-paths","best-local","fan-trunks"];
 % Small scopes finish in a fraction of the candidate loads; all winners seen on
 % real small models are in this subset.
-smallAuto=["port-layers","anchored-columns","lane-refine","route-only","best-local","fan-trunks"];
+smallAuto=["port-layers","port-layers-balanced","anchored-columns","lane-refine","route-only","best-local","fan-trunks"];
 regionAuto=["selection-auto","selection-route","selection-refine"];
 fullRefine=["refine-routing","refine-align","refine-overlaps","fan-trunks"];
 regionRefine=["selection-route","refine-align","selection-refine"];

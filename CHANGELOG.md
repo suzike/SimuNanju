@@ -3,6 +3,17 @@
 All notable changes to SimuNanju are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/).
 
+## [1.2.0] - 2026-12-09
+
+### Changed — 折弯与长边
+- **长边公共 y 路由**：跨层边不再在每一列换道（2 折弯/层），改为在所有中间列共用同一水平槽，折弯固定 4 个且与跨度无关；该 y 若压到某中间列的块则退回逐列换道。实测 `slrgex_fuelsys` 折弯 88→54、单线最大 12→4；`slrgex_sf_climate_control` 折弯 74→54；中位折弯比 2.36×→**1.50×**。
+- **层平衡作为独立候选**：按入/出度在松弛范围内推后节点以减少 dummy。它对 `fuelsys` 有效（交叉 17→13、缺陷成本 8.26×→6.52×），但会让 `climate` 交叉 8→18、`f14` 5→16，因此**默认关闭**，作为 `port-layers-balanced` 候选交由质量门按模型选择。
+- **交叉归因**：新增 `tests/diag_crossings.m`。47 个剩余交叉中 **44 个在核心块之间的内部网**（通道路由负责），只有 3 个涉及 Inport/Outport。
+
+### Result
+- 11 个异构模型：中位缺陷成本 **2.12× → 1.82×**；重叠/穿块/斜线仍 **11/11 归零**；6/11 交叉数不高于人工。
+- 最差由 `fuelsys` 9.04× 变为 `vdp` 6.90×。
+
 ## [1.1.0] - 2026-12-09
 
 ### Fixed — 执行质量（每条都有 R2023b 证据）

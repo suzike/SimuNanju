@@ -8,7 +8,7 @@
   <img src="https://img.shields.io/badge/MATLAB-R2023b-orange" alt="MATLAB R2023b"/>
   <img src="https://img.shields.io/badge/Simulink-23.2-blue" alt="Simulink 23.2"/>
   <img src="https://img.shields.io/badge/menu%20entries-37-green" alt="37 entries"/>
-  <img src="https://img.shields.io/badge/version-1.1.0-informational" alt="1.1.0"/>
+  <img src="https://img.shields.io/badge/version-1.2.0-informational" alt="1.2.0"/>
   <img src="https://img.shields.io/badge/tests-28%2F28-brightgreen" alt="28/28"/>
   <img src="https://img.shields.io/badge/license-Private-red" alt="Private"/>
 </p>
@@ -60,22 +60,22 @@ SimuNanju 运行在 MATLAB/Simulink 内部，以 clean-room 方式对标 MoRe 5.
 
 对每个模型：取随包原始排版测一次（人工基线），用固定种子打乱后跑自动布局，再与人工基线比较。缺陷成本 = `8×交叉 + 10×穿块 + 3×斜线 + 折弯 + 20×重叠`。
 
-| 模型 | 块 | 交叉（人工→输出） | 穿块（人工→输出） | 缺陷成本 / 人工 |
-|---|---:|---:|---:|---:|
-| slrgex_cfunction | 3 | 0 → 0 | 0 → 0 | **1.00×** |
-| slrgex_stt_boiler | 7 | 0 → 0 | 0 → 0 | **1.17×** |
-| slrgex_slexLawOfLargeNumbersExample | 9 | 0 → 0 | 0 → 0 | **1.33×** |
-| slrgex_fuelsys_fuel_rate_control | 7 | 0 → 0 | 0 → 0 | **1.33×** |
-| slrgex_ccaller | 4 | 0 → 0 | 0 → 0 | **1.50×** |
-| slrgex_sf_climate_control | 20 | 4 → 8 | 0 → 0 | **2.12×** |
-| slrgex_sf_car | 8 | 3 → 10 | 0 → 0 | 2.22× |
-| slrgex_f14 | 18 | 2 → 5 | 0 → 0 | 2.31× |
-| slrgex_vdp | 13 | 0 → 6 | 0 → 0 | 6.90× |
-| slrgex_radar_eml | 12 | 0 → 0 | 0 → 0 | 7.00× |
-| **slrgex_fuelsys** | 20 | 0 → 15 | 0 → 0 | **9.04×（最差）** |
-| 中位数 | | | | **2.12×** |
+| 模型 | 块 | 交叉（人工→输出） | 穿块（人工→输出） | 折弯（人工→输出） | 缺陷成本 / 人工 |
+|---|---:|---:|---:|---:|---:|
+| slrgex_cfunction | 3 | 0 → 0 | 0 → 0 | 1 → 1 | **1.00×** |
+| slrgex_stt_boiler | 7 | 0 → 0 | 0 → 0 | 6 → 7 | **1.17×** |
+| slrgex_slexLawOfLargeNumbersExample | 9 | 0 → 0 | 0 → 0 | 9 → 12 | **1.33×** |
+| slrgex_fuelsys_fuel_rate_control | 7 | 0 → 0 | 0 → 0 | 6 → 8 | **1.33×** |
+| slrgex_ccaller | 4 | 0 → 0 | 0 → 0 | 2 → 3 | **1.50×** |
+| slrgex_sf_climate_control | 20 | 4 → 8 | 0 → 0 | 33 → 54 | **1.82×** |
+| slrgex_sf_car | 8 | 3 → 10 | 0 → 0 | 22 → 22 | 2.22× |
+| slrgex_f14 | 18 | 2 → 5 | 0 → 0 | 19 → 39 | 2.26× |
+| slrgex_radar_eml | 12 | 0 → 0 | 0 → 0 | 2 → 10 | 5.00× |
+| slrgex_fuelsys | 20 | 0 → 13 | 0 → 0 | 23 → 46 | 6.52× |
+| **slrgex_vdp** | 13 | 0 → 6 | 0 → 0 | 10 → 21 | **6.90×（最差）** |
+| 中位数 | | | | | **1.82×** |
 
-**怎么读这张表**：11/11 个模型的**块重叠、穿块线段、非正交线段全部降到 0**（这是硬约束）；**6/11 的交叉数不高于人工排版**。剩下的差距主要在折弯和部分模型的交叉：中位数约为人工布局的 **2.1 倍**缺陷成本，最差 `slrgex_fuelsys` 为 9.0 倍（15 vs 0 交叉）。
+**怎么读这张表**：11/11 个模型的**块重叠、穿块线段、非正交线段全部降到 0**（这是硬约束）；**6/11 的交叉数不高于人工排版**。剩下的差距主要在折弯和部分模型的交叉：中位数约为人工布局的 **1.8 倍**缺陷成本，最差 `slrgex_vdp` 为 6.9 倍（6 vs 0 交叉）。
 
 本工具能可靠地把"被打乱的图"修成无重叠、无穿块、全正交，**但还没有达到人工精修水平**，更不构成对 MoRe 的优势。
 
@@ -83,8 +83,8 @@ SimuNanju 运行在 MATLAB/Simulink 内部，以 clean-room 方式对标 MoRe 5.
 
 | 问题 | 证据 | 影响 |
 |---|---|---|
-| 交叉仍高于人工的部分模型 | `slrgex_fuelsys` 15 vs 0、`slrgex_vdp` 6 vs 0 | 宽扇入/反馈混合的模型排布不理想 |
-| 折弯普遍偏高 | 正交化会引入拐角；`radar_eml` 折弯 4× 人工，但交叉与穿块为 0 | 图上拐角比人工多 |
+| 交叉仍高于人工的部分模型 | `slrgex_fuelsys` 13 vs 0、`slrgex_vdp` 6 vs 0、`slrgex_sf_car` 10 vs 3 | 宽扇入/反馈混合的模型排布不理想 |
+| 折弯普遍偏高 | 正交化会引入拐角；中位折弯 1.5× 人工，`radar_eml` 为 5×（10 vs 2） | 图上拐角比人工多 |
 | 就地应用需显式确认 | 布局在副本上求解并发布；用户需自行打开副本对照 | 与 MoRe 的工作流不同 |
 | 长边水平槽可能回退 | `applyRoutes` 写入后逐网校验，不合格的网退回自动路由 | 部分长边折弯偏多 |
 | 反馈通道只在简单拓扑上验证 | `routeFeedbackLanes` 走底部通道；复杂反馈网会回滚 | 密集反馈模型收益有限 |

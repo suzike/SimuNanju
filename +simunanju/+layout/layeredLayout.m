@@ -34,6 +34,7 @@ arguments
     opts.RootNodes double {mustBeInteger,mustBePositive} = []
     opts.DummyGap (1,1) double {mustBeReal,mustBeFinite} = -1   % <0 = auto
     opts.Transpose (1,1) logical = true
+    opts.BalanceLayers (1,1) logical = false
 end
 
 if n == 0 && isequal(size(sz), [0 0]), sz = zeros(0,2); end
@@ -60,7 +61,7 @@ src = e(keep,1); dst = e(keep,2); inPort = e(keep,4);
 outY = outY(keep); inY = inY(keep);
 m = numel(src);
 xy = zeros(n,2);
-info = struct('layers', 0, 'reversedEdges', 0, 'crossings', 0, 'dummies', 0);
+info = struct('layers', 0, 'reversedEdges', 0, 'crossings', 0, 'dummies', 0, 'balancedLayers', 0);
 if n == 0, return; end
 
 edgeIds = (1:m)';
@@ -108,6 +109,31 @@ for t = n:-1:1
     if ~isempty(nb), layer(nb) = max(layer(nb), layer(v) + 1); end
 end
 L = max(layer);
+% ---------------- 2b. 层平衡：减少长边 ----------------
+% ASAP gives every node its earliest layer, so long edges are common. A node
+% may move later within its slack without breaking any constraint: moving it
+% later costs one dummy per incoming edge and saves one per outgoing edge, so
+% shift nodes whose out-degree exceeds their in-degree and vice versa. Fewer
+% dummies means fewer long horizontal runs, hence fewer crossings and bends.
+if opts.BalanceLayers && n > 1
+    latest = L * ones(n,1);
+    for t = 1:n
+        v = finish(t);
+        nb = dst(fwdOut{v});
+        if ~isempty(nb), latest(v) = min([latest(v); latest(nb) - 1]); end
+    end
+    latest = max(latest, layer);
+    degOut = accumarray(src(~back), 1, [n 1]);
+    degIn = accumarray(dst(~back), 1, [n 1]);
+    moved = 0;
+    for v = 1:n
+        if degOut(v) > degIn(v) && latest(v) > layer(v)
+            layer(v) = latest(v); moved = moved + 1;
+        end
+    end
+    L = max(layer);
+    info.balancedLayers = moved;
+end
 info.layers = L;
 
 % ---------------- 3. 展开长边：插入 dummy 节点 ----------------
@@ -297,28 +323,62 @@ xy = [layerX(layer), y(1:n) - yShift];
 if nargout > 1
     info.crossings = countCrossingsExpanded(esrc, edst, posN, layerN);
     info.routes = buildRoutes(m, back, fwdIdx, chains, layerN, layerX, ...
-        opts.HGap, y, szN, outY, inY, layer, yShift);
+        opts.HGap, y, szN, outY, inY, layer, yShift, orderN, isDummy);
 end
 end
 
-function routes = buildRoutes(m, back, fwdIdx, chains, layerN, layerX, HGap, y, szN, outY, inY, layer, yShift)
-% 每条前向边的正交路径：源端口 -> 列间通道 -> 各 dummy 所在列的预留水平槽
-% -> 目的列前通道 -> 目的端口。列间通道与 dummy 槽都不含块，故按构造不穿块。
+function routes = buildRoutes(m, back, fwdIdx, chains, layerN, layerX, HGap, y, szN, outY, inY, layer, yShift, orderN, isDummy)
+% 每条前向边的正交路径。
+% 首选“公共 y”：整条边在所有中间列用同一个水平槽，折弯固定 4 个，与跨度无关。
+% 只有在该 y 对每个中间列都不压块时才用；否则退回逐列换道（2 折弯/层）。
 % 回边留空，由 routeFeedbackLanes 单独走底部通道。
 routes = cell(m,1);
 fwdMap = zeros(m,1); fwdMap(fwdIdx) = 1:numel(fwdIdx);
+byLayer = layerBlocks(orderN, isDummy);
+margin = 4;
+% Crossing-aware channel choice is quadratic in the edge count; keep it for
+% the diagram sizes where it matters and fall back to travel cost when large.
+sceneAware = m <= 500;
+scene = zeros(0,5);   % x1 y1 x2 y2 net
 for k = 1:m
     if back(k), continue; end
     nodes = chains{fwdMap(k)};
     a = nodes(1); b = nodes(end);
     S = [layerX(layer(a)) + szN(a,1), y(a) + outY(k) - yShift];
     D = [layerX(layer(b)), y(b) + inY(k) - yShift];
+    cx0 = layerX(layer(a)+1) - HGap/2;
+    cxb = layerX(layer(b)) - HGap/2;
+    if numel(nodes) > 2
+        cand = zeros(numel(nodes)-2,1);
+        for j = 2:numel(nodes)-1
+            cand(j-1) = y(nodes(j)) + szN(nodes(j),2)/2 - yShift;
+        end
+        best = NaN; bestCost = inf;
+        for c = reshape(cand,1,[])
+            if ~clearAcross(c, layer(a)+1, layer(b)-1, byLayer, y, szN, yShift, margin), continue; end
+            P = [S; cx0, S(2); cx0, c; cxb, c; cxb, D(2); D];
+            travel = abs(S(2)-c) + abs(D(2)-c);
+            if sceneAware
+                crossed = countWithScene(simplifyPoly(P), scene, k);
+                cost = crossed*1e4 + travel;   % one crossing outweighs any detour
+            else
+                cost = travel;
+            end
+            if cost < bestCost, bestCost = cost; best = c; end
+        end
+        if ~isnan(best)
+            Q = simplifyPoly([S; cx0, S(2); cx0, best; cxb, best; cxb, D(2); D]);
+            routes{k} = Q;
+            if sceneAware, scene = [scene; toSeg(Q,k)]; end %#ok<AGROW>
+            continue
+        end
+    end
     tg = zeros(numel(nodes)-1, 2);
     for j = 2:numel(nodes)-1
         d = nodes(j);
         tg(j-1,:) = [layerX(layerN(d)) - HGap/2, y(d) + szN(d,2)/2 - yShift];
     end
-    tg(end,:) = [layerX(layer(b)) - HGap/2, D(2)];
+    tg(end,:) = [cxb, D(2)];
     P = S; curX = S(1); curY = S(2);
     for t = 1:size(tg,1)
         cx = tg(t,1); ty = tg(t,2);
@@ -330,7 +390,60 @@ for k = 1:m
         end
     end
     P = [P; D]; %#ok<AGROW>
-    routes{k} = simplifyPoly(P);
+    Q = simplifyPoly(P);
+    routes{k} = Q;
+    if sceneAware, scene = [scene; toSeg(Q,k)]; end %#ok<AGROW>
+end
+end
+
+function E = toSeg(P, net)
+E = zeros(0,5);
+if size(P,1) < 2, return; end
+d = diff(P,1,1); idx = find(any(abs(d) > 1e-9,2));
+if isempty(idx), return; end
+E = [P(idx,:), P(idx+1,:), repmat(net,numel(idx),1)];
+end
+
+function n = countWithScene(P, scene, net)
+% Proper intersections between this polyline and already-routed nets.
+n = 0;
+if isempty(scene) || size(P,1) < 2, return; end
+E = toSeg(P, net);
+for i = 1:size(E,1)
+    a = E(i,1:2); d1 = E(i,3:4) - a;
+    lo = min(E(i,1:2),E(i,3:4)); hi = max(E(i,1:2),E(i,3:4));
+    j = find(scene(:,5) ~= net & ...
+        max(scene(:,1),scene(:,3)) >= lo(1) & min(scene(:,1),scene(:,3)) <= hi(1) & ...
+        max(scene(:,2),scene(:,4)) >= lo(2) & min(scene(:,2),scene(:,4)) <= hi(2));
+    for t = reshape(j,1,[])
+        b = scene(t,1:2); d2 = scene(t,3:4) - b;
+        den = d1(1)*d2(2) - d1(2)*d2(1);
+        if den == 0, continue; end
+        q = b - a;
+        u = (q(1)*d2(2) - q(2)*d2(1))/den;
+        v = (q(1)*d1(2) - q(2)*d1(1))/den;
+        if u > 0.01 && u < 0.99 && v > 0.01 && v < 0.99, n = n + 1; end
+    end
+end
+end
+
+function byLayer = layerBlocks(orderN, isDummy)
+% Real (non-dummy) node indices per layer, for clearance tests.
+byLayer = cell(numel(orderN),1);
+for l = 1:numel(orderN)
+    byLayer{l} = orderN{l}(~isDummy(orderN{l}));
+end
+end
+
+function tf = clearAcross(yv, l1, l2, byLayer, y, szN, yShift, margin)
+% Is a horizontal run at yv free of real blocks in every layer l1..l2?
+tf = true;
+for l = max(l1,1):min(l2,numel(byLayer))
+    for r = reshape(byLayer{l},1,[])
+        top = y(r) - yShift - margin;
+        bot = y(r) + szN(r,2) - yShift + margin;
+        if yv > top && yv < bot, tf = false; return; end
+    end
 end
 end
 
