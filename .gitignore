@@ -1,0 +1,19 @@
+# MATLAB artifacts
+*.asv
+*.slx.r*
+*.slx.original
+*.autosave
+slprj/
+*.mexw64
+*.mexa64
+
+# Preview outputs (generated, not source)
+artifacts/
+
+# Temp
+*.tmp
+~$*
+
+# OS
+Thumbs.db
+.DS_Store

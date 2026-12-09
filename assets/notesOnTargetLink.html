@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><title>InMap 与 TargetLink 注意事项</title>
+<style>body{font-family:Segoe UI,Arial,sans-serif;max-width:780px;margin:32px auto;line-height:1.6;color:#222}code{background:#f3f3f3;padding:1px 4px;border-radius:3px}</style>
+</head>
+<body>
+<h1>InMap 与 TargetLink 注意事项</h1>
+<p>SimuNanju 的「创建 InMap」会在子系统的总线输入前插入一个只包含实际使用元素的 InMap 子系统：总线 → Bus Selector → Bus Creator → 子系统。该结构用于在生成代码前收缩接口总线。</p>
+<h2>使用前检查</h2>
+<ul>
+<li>确认输入确实是总线信号，且子系统内的消费者是 Bus Selector。SimuNanju 会沿普通子系统的 Inport 递归收集实际使用的元素；遇到非选择器消费者、库/变体子系统或总线被原样传出时，会跳过该端口。</li>
+<li>InMap 只收缩信号集合，不改变元素名称。下游 Bus Selector 的 <code>OutputSignals</code> 必须仍能在收缩后的总线中解析。</li>
+<li>如果总线含嵌套总线，Bus Selector 的输出表达式应按完整元素路径书写；SimuNanju 按字符串原样保留。</li>
+</ul>
+<h2>TargetLink / 代码生成</h2>
+<ul>
+<li>InMap 会增加一层子系统与一条总线复制路径；生成代码前确认 TargetLink 的子系统展开、总线别名和存储类设置符合项目规范。</li>
+<li>不要对已经由 TargetLink 生成或受保护的子系统运行 InMap；请先在副本上验证。</li>
+<li>InMap 不会修改 TargetLink 的配置、数据对象或字典；接口变化需要在 TargetLink 工程中同步。</li>
+<li>若项目要求固定接口顺序或固定总线元素顺序，请在 InMap 生成后复核 Bus Creator 的输入顺序。</li>
+</ul>
+<h2>撤销</h2>
+<p>一次「创建 InMap」登记为一个撤销单位；撤销会删除 InMap 并恢复原总线连接。若在动作后手工修改了相关端口，撤销可能无法完整恢复，请先保存副本。</p>
+</body>
+</html>

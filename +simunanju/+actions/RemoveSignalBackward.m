@@ -1,0 +1,73 @@
+classdef RemoveSignalBackward < simunanju.actions.Action
+%REMOVESIGNALBACKWARD Delete the selected input line back to its source.
+    methods
+        function s=metadata(~)
+            s=struct('id','removeSignalBackward','labelEN','Remove Cross-Hierarchy Signal Backward', ...
+                'labelZH','向后删除信号','category','signalRouting', ...
+                'description','删除所选输入（或总线线段元素）向后跨层的线，保留同源其它分支；可撤销');
+        end
+        function tf=isEnabled(~,ctx)
+            tf=strlength(ctx.SystemPath)>0&&(ctx.hasSelection()||~isempty(ctx.SelectedLines));
+        end
+        function run(~,ctx)
+            sel=ctx.selectedHandles();
+            lines=ctx.SelectedLines;
+            if isempty(sel)&&~isempty(lines)
+                lh=lines(1);
+                root=lineRoot(lh);
+                sp=get_param(root,'SrcPortHandle');
+                if isscalar(sp)&&sp>0
+                    srcBlock=get_param(sp,'Parent');
+                    if strcmp(get_param(srcBlock,'BlockType'),'BusCreator')
+                        elements=busElements(srcBlock);
+                        if isempty(elements)
+                            uiwait(errordlg('无法枚举总线元素。','向后删除信号'));
+                            return
+                        end
+                        [idx,ok]=listdlg('PromptString','删除哪个总线元素？', ...
+                            'SelectionMode','single','ListString',cellstr(elements), ...
+                            'ListSize',[320 180]);
+                        if ~ok, return; end
+                        r=simunanju.ops.removeBusElement(ctx,lh,elements(idx));
+                        fprintf('向后删除总线元素：%s（%d 条线段，%d 个选择器更新）\n', ...
+                            r.element,r.removedLines,r.updatedSelectors);
+                        return
+                    end
+                end
+                if isscalar(sp)&&sp>0
+                    dstPort=get_param(lh,'DstPortHandle');
+                    if ~isempty(dstPort)&&dstPort(1)>0
+                        sel=get_param(get_param(dstPort(1),'Parent'),'Handle');
+                    end
+                end
+                if isempty(sel)
+                    uiwait(errordlg('所选线段没有可识别的目的端口。','向后删除信号'));
+                    return
+                end
+            end
+            r=simunanju.ops.removeSignalBackward(ctx,sel);
+            fprintf('向后删除信号：%s → %s（%d 条线段）\n', ...
+                r.source,r.destination,r.removedLines);
+        end
+    end
+end
+
+function elements=busElements(creatorPath)
+ph=get_param(creatorPath,'PortHandles');
+n=numel(ph.Inport);
+elements=strings(n,1);
+for k=1:n
+    l=get_param(ph.Inport(k),'Line');
+    if l>0
+        r=l; p=get_param(r,'LineParent');
+        while p>0, r=p; p=get_param(r,'LineParent'); end
+        elements(k)=string(get_param(r,'Name'));
+    end
+    if strlength(elements(k))==0, elements(k)="element"+string(k); end
+end
+end
+
+function r=lineRoot(l)
+r=l; p=get_param(r,'LineParent');
+while p>0, r=p; p=get_param(r,'LineParent'); end
+end

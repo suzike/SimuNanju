@@ -1,0 +1,395 @@
+function report = previewPass(system,opts)
+%PREVIEWPASS Internal single sweep on disposable copies of one saved diagram.
+% The public previewLayout performs the forced stability check before publication.
+arguments
+    system
+    opts.OutputDir (1,1) string = string(fullfile(tempdir,'SimuNanjuPreviews'))
+    opts.OpenPreview (1,1) logical = true
+    opts.Mode (1,1) string = ""
+    opts.Selection = strings(0,1)   % direct-child names or source handles; empty means whole layer
+    opts.IncludeBlocksWithoutPorts (1,1) logical = true
+    opts.OptimizeBlockHeights = []  % default true for both actions; false freezes sizes
+    opts.RefineMaxShift (1,1) double {mustBeInteger,mustBeNonnegative,mustBeLessThanOrEqual(opts.RefineMaxShift,30)} = 12
+    opts.Style (1,1) struct = struct()
+    opts.ApplyStyle (1,1) logical = true % no effect unless Style contains fields
+    opts.Strategies (1,:) string = strings(1,0)
+    opts.HGap (1,1) double {mustBeFinite,mustBePositive} = 70
+    opts.VGap (1,1) double {mustBeFinite,mustBePositive} = 40
+    opts.PortMargin (1,1) double {mustBeFinite,mustBePositive} = 80
+    opts.OrderIterations (1,1) double {mustBeInteger,mustBeNonnegative} = 8
+    opts.OnProgress = []    % (completed,total,strategy), optional; no UI for API calls
+    opts.IsCancelled = []   % () -> logical scalar
+end
+for cb={opts.OnProgress,opts.IsCancelled}
+    assert(isempty(cb{1}) || isa(cb{1},'function_handle'),'simunanju:preview:Callback','Expected a function handle or [].');
+end
+scope = getfullname(get_param(system,'Handle')); root = bdroot(scope);
+if ~strcmp(get_param(root,'SimulationStatus'),'stopped')
+    error('simunanju:preview:Running','请先停止仿真。');
+end
+file = get_param(root,'FileName');
+if ~isfile(file) || strcmp(get_param(root,'Dirty'),'on')
+    error('simunanju:preview:Unsaved','请先自行保存模型或另存为 SLX 副本；不会自动保存或覆盖当前编辑。');
+end
+[~,~,ext] = fileparts(file);
+if ~strcmpi(ext,'.slx') || ~strcmp(get_param(root,'BlockDiagramType'),'model')
+    error('simunanju:preview:UnsupportedModel','仅支持已保存的 SLX 模型，不修改库或其他格式。');
+end
+policy=simunanju.layout.previewPolicy(scope,opts);
+opts.OptimizeBlockHeights=policy.optimizeHeight;
+style=opts.Style; if ~opts.ApplyStyle,style=struct();end
+names=strings(0,1); if policy.restricted,names=policy.names;end
+% A shared data dictionary must still be readable; model callbacks are part of
+% normal load behavior. Preview copies clear save/close hooks so publishing a
+% copy never replays project save hooks.
+dd=get_param(root,'DataDictionary');
+if ~isempty(dd)
+    ddFile=char(dd);
+    if ~isfile(ddFile), ddFile=fullfile(fileparts(file),ddFile); end
+    [found,attr]=fileattrib(ddFile);
+    if ~(found && isscalar(attr) && ~attr.directory)
+        error('simunanju:preview:ExternalContext','模型引用的数据字典不可读：%s',dd);
+    end
+end
+cur = scope;
+while ~strcmp(cur,root)
+    if ~strcmp(get_param(cur,'BlockType'),'SubSystem') || ~strcmp(get_param(cur,'LinkStatus'),'none') || strcmp(get_param(cur,'Mask'),'on')
+        error('simunanju:preview:ProtectedScope','只能预览普通子系统；不能进入掩码、库链接或非子系统块。');
+    end
+    cur = get_param(cur,'Parent');
+end
+suffix = scope(numel(root)+1:end);
+sourceChecksum = Simulink.getFileChecksum(file);
+[originalSemantic,originalGeometry] = simunanju.layout.diagramSignature(scope);
+baseline = simunanju.metrics.layoutMetrics(scope);
+report = struct('source',file,'scope',scope,'release',version('-release'),'accepted',false,'cancelled',false, ...
+    'kind','full-model','mode',policy.mode,'selection',policy.requested,'eligibleBlocks',policy.names, ...
+    'excludedBlocks',policy.excluded,'restricted',policy.restricted,'optimizeBlockHeights',policy.optimizeHeight, ...
+    'styleChanged',false,'reason','','strategy','','baseline',baseline,'metrics',baseline,'file','','previewScope','', ...
+    'trials',struct('strategy',{},'accepted',{},'reason',{},'metrics',{},'seconds',{},'errorId',{}));
+if isempty(policy.names)
+    report.reason='当前作用范围没有可处理的块；未发布副本。'; return
+end
+contract=struct('semantic',originalSemantic,'geometry',originalGeometry,'policy',policy,'style',style,'names',names);
+[contract.sourceStyle,contract.expectedStyle]=simunanju.layout.styleSnapshot(scope,names,style);
+contract.wantsStyle=~isequaln(contract.sourceStyle,contract.expectedStyle);
+if policy.restricted,contract.fixed=simunanju.layout.selectionGuard(scope,names);end
+if ~isfolder(opts.OutputDir), [ok,msg]=mkdir(opts.OutputDir); assert(ok,'simunanju:preview:Output','%s',msg); end
+[ok,attr] = fileattrib(char(opts.OutputDir)); assert(ok,'simunanju:preview:Output','Invalid output directory.');
+outDir = attr.Name;
+runDir = tempname(outDir); [ok,msg]=mkdir(runDir); assert(ok,'simunanju:preview:Output','%s',msg);
+% A referenced data dictionary lives beside the source model. Trial copies run
+% from runDir, so carry the primary dictionary there before any copy is loaded.
+dd=get_param(root,'DataDictionary');
+if ~isempty(dd)
+    ddFile=char(dd);
+    if ~isfile(ddFile), ddFile=fullfile(fileparts(file),char(dd)); end
+    if ~isfile(ddFile)
+        error('simunanju:preview:ExternalContext','模型引用的数据字典不可读：%s',dd);
+    end
+    [~,ddName,ddExt]=fileparts(ddFile);
+    ddDest=fullfile(runDir,[ddName ddExt]);
+    if ~strcmpi(ddFile,ddDest)
+        [ok,msg]=copyfile(ddFile,ddDest); assert(ok,'simunanju:preview:ExternalContext','%s',msg);
+    end
+    % Published previews live in outDir and later sweeps load them from there.
+    ddOut=fullfile(outDir,[ddName ddExt]);
+    if ~strcmpi(ddFile,ddOut) && ~isfile(ddOut)
+        [ok,msg]=copyfile(ddFile,ddOut); assert(ok,'simunanju:preview:ExternalContext','%s',msg);
+    end
+end
+[~,uid] = fileparts(tempname); uid = regexprep(uid,'[^a-zA-Z0-9]','');
+modelName = ['snj_preview_' uid(max(1,end-11):end)];
+assert(~bdIsLoaded(modelName) && isempty(which(modelName)),'simunanju:preview:Collision','Preview name already exists.');
+trialFile = fullfile(runDir,[modelName '.slx']);
+cleanRun = onCleanup(@() cleanScratch(trialFile,runDir));
+finalFile = fullfile(outDir,[modelName '.slx']);
+assert(~isfile(finalFile),'simunanju:preview:Collision','Output already exists.');
+bestKey = []; modes = policy.modes;
+% Recognise a channel bank once, without writing, so five inapplicable
+% strategies do not each pay for a model copy and load.
+try
+    bankOk=simunanju.layout.channelLanes(scope,struct('Probe',true));
+catch
+    bankOk=false;
+end
+bankModes=["channel-lanes","channel-keep-fit","channel-routed","channel-fit","channel-branches"];
+for i = 1:numel(modes)
+    mode=modes(i); notify(opts,i-1,numel(modes),mode);
+    if cancelled(opts), report.cancelled=true; break; end
+    t=tic;
+    inputFile=file; expectedChecksum=sourceChecksum; seed=baseline; seedName='原图';
+    if ismember(mode,["best-local","fan-trunks"]) && ~isempty(bestKey)
+        inputFile=fullfile(runDir,'winner.slx'); expectedChecksum=Simulink.getFileChecksum(inputFile);
+        seed=report.metrics; seedName=report.strategy;
+    end
+    if ismember(mode,bankModes) && ~bankOk
+        report.trials(end+1)=struct('strategy',char(mode),'accepted',false, ...
+            'reason','不适用：未识别出独立输入通道的汇聚结构（预检）','metrics',[],'seconds',0,'errorId','');
+        continue
+    end
+    if mode=="best-local" && isfield(seed,'numBlockOverlaps') && seed.numBlockOverlaps==0
+        report.trials(end+1)=struct('strategy',char(mode),'accepted',false, ...
+            'reason','不需要局部修整：没有块重叠（预检）','metrics',[],'seconds',0,'errorId','');
+        continue
+    end
+    [ok,msg]=copyfile(inputFile,trialFile); assert(ok,'simunanju:preview:Copy','%s',msg);
+    assert(strcmp(expectedChecksum,Simulink.getFileChecksum(trialFile)), ...
+        'simunanju:preview:SourceMismatch','基线文件在复制过程中发生改变；没有发布副本。');
+    trial=measureTrial(trialFile,modelName,suffix,mode,opts,contract,baseline,seed,bestKey);
+    if mode=="best-local", trial.reason=[seedName ' → 局部修整：' trial.reason]; end
+    if mode=="fan-trunks", trial.reason=[seedName ' → 扇出干线：' trial.reason]; end
+    trial.seconds=toc(t);
+    if trial.accepted
+        v=trial.metrics;
+        key=simunanju.metrics.rankingKey(baseline,v);
+        if better(key,bestKey)
+            [ok,msg]=copyfile(trialFile,fullfile(runDir,'winner.slx')); assert(ok,'simunanju:preview:Copy','%s',msg);
+            bestKey=key; report.metrics=v; report.strategy=char(mode);
+        end
+    end
+    report.trials(end+1)=trial; if isfile(trialFile), delete(trialFile); end
+    if cancelled(opts), report.cancelled=true; break; end
+end
+if ~report.cancelled
+    notify(opts,numel(modes),numel(modes),"校验源模型"); report.cancelled=cancelled(opts);
+end
+if report.cancelled, report.metrics=baseline; report.strategy=''; end
+[checkSemantic,checkGeometry]=simunanju.layout.diagramSignature(scope);
+if ~isequaln(originalSemantic,checkSemantic) || ~isequaln(originalGeometry,checkGeometry) || ...
+        ~isequaln(simunanju.layout.styleSnapshot(scope),contract.sourceStyle) || ...
+        ~strcmp(get_param(root,'Dirty'),'off') || ~strcmp(sourceChecksum,Simulink.getFileChecksum(file))
+    error('simunanju:preview:SourceChanged','预览期间源模型发生了变化；不发布旧预览。');
+end
+if isempty(bestKey) && ~report.cancelled
+    report.reason='没有候选通过质量门；未发布副本。';
+end
+if ~isempty(bestKey) && ~report.cancelled
+    [ok,msg] = movefile(fullfile(runDir,'winner.slx'),finalFile); assert(ok,'simunanju:preview:Publish','%s',msg);
+    report.accepted = true; report.styleChanged=contract.wantsStyle; report.file = finalFile; report.previewScope = [modelName suffix];
+    report.reason = report.trials(find(strcmp({report.trials.strategy},report.strategy),1)).reason;
+    if opts.OpenPreview
+        load_system(finalFile); open_system(report.previewScope,'window');
+        set_param(report.previewScope,'ZoomFactor','FitSystem');
+    end
+end
+end
+
+function trial=measureTrial(file,model,suffix,mode,opt,c,baseline,seed,bestKey)
+trial=struct('strategy',char(mode),'accepted',false,'reason','','metrics',[],'seconds',NaN,'errorId','');
+probe=load_system(file); sanitizeCallbacks(probe); cleanup=onCleanup(@() closeOwned(probe)); scope=[model suffix]; semantic=c.semantic;
+% The caller asserts the trial copy's file checksum equals the pass input, and
+% that input's semantic signature and selection guard were verified when it was
+% published. Re-reading them here is redundant; the judge re-checks after edits.
+% Isolate failures in optional algorithms, not failures to establish the baseline.
+try
+    if mode=="axis-flow"
+        [applicable,note]=simunanju.layout.layoutAlongFlow(scope,c.names,opt);
+        if ~applicable,trial.reason=['不适用：' note];return;end
+    elseif startsWith(mode,"selection-")
+        simunanju.layout.selectedLayout(scope,c.names,mode,opt);
+    elseif mode=="refine-align"
+        simunanju.layout.refineAlignment(scope,c.names,opt);
+    elseif ismember(mode,["refine-height-fit","height-fit"])
+        if ~c.policy.optimizeHeight,trial.reason='已关闭块高优化';return;end
+        simunanju.layout.fitPortHeights(scope,c.names);
+    elseif mode=="style-only"
+        if ~c.wantsStyle, trial.reason='没有需要改变的样式';return;end
+    elseif mode=="fan-trunks"
+        [~,c.seedGeometry]=simunanju.layout.diagramSignature(scope);
+        if c.policy.restricted, allowed=c.names; else, allowed=strings(0,1); end
+        rebuilt=simunanju.layout.routeFanTrunks(scope,allowed);
+        if rebuilt==0,trial.reason='不适用：没有可安全重建的同侧高扇出网络';return;end
+    elseif ismember(mode,["local-repair","fit-and-repair","paths-and-repair","best-local","refine-overlaps"])
+        start=seed;
+        if start.numBlockOverlaps==0 && ismember(mode,["local-repair","best-local"])
+            trial.reason='不需要局部修整：没有块重叠'; return
+        end
+        if ismember(mode,["fit-and-repair","paths-and-repair"])
+            changed=0;
+            if opt.OptimizeBlockHeights,changed=simunanju.layout.fitCollector(scope);end
+            if mode=="paths-and-repair", changed=changed+simunanju.layout.straightenDetours(scope); end
+            if changed==0, trial.reason='不适用：无匹配的汇聚端口或冗余绕线'; return; end
+            if ~isequaln(simunanju.layout.diagramSignature(scope),semantic),trial.reason='拒绝：粗调后端口或信号属性不一致';return;end
+            start=simunanju.metrics.layoutMetrics(scope); save_system(probe,file,'SaveDirtyReferencedModels','off');
+        end
+        maxMove=inf;
+        if mode=="refine-overlaps"
+            simunanju.layout.straightenDetours(scope);
+            if ~isequaln(simunanju.layout.diagramSignature(scope),semantic),trial.reason='拒绝：信号属性变化';return;end
+            start=simunanju.metrics.layoutMetrics(scope); maxMove=50;
+            save_system(probe,file,'SaveDirtyReferencedModels','off');
+        end
+        clear cleanup
+        simunanju.layout.repairInCopy(file,suffix,start,semantic,opt.IsCancelled,maxMove);
+        if cancelled(opt),trial.reason='已取消';return;end
+        probe=load_system(file); cleanup=onCleanup(@() closeOwned(probe));
+    elseif ismember(mode,["channel-lanes","channel-keep-fit","channel-routed","channel-fit","channel-branches"])
+        keep=ismember(mode,["channel-lanes","channel-keep-fit"]);
+        done=simunanju.layout.channelLanes(scope,struct('PreserveRouting',keep));
+        if ~done, trial.reason='不适用：未识别出有独立输入通道的汇聚及反馈结构';return;end
+        if ismember(mode,["channel-keep-fit","channel-fit","channel-branches"])
+            if opt.OptimizeBlockHeights, simunanju.layout.fitCollector(scope); end
+            simunanju.layout.straightenDetours(scope);
+        end
+        if mode=="channel-branches"
+            stage=simunanju.metrics.layoutMetrics(scope);
+            % Spend at most half of the bends already saved to improve remaining
+            % diagonal branches. The whole candidate still faces the original gate.
+            allowance=max(0,floor((baseline.numBends-stage.numBends)/2));
+            simunanju.layout.routeTerminalSegments(scope,allowance,opt.IsCancelled);
+        end
+    else
+        applyCandidate(scope,mode,opt);
+    end
+    if c.wantsStyle, simunanju.layout.applyLayoutStyle(scope,c.names,c.style); end
+catch ME
+    trial.reason=sprintf('候选执行失败：%s',ME.message); trial.errorId=ME.identifier; return
+end
+[trial.accepted,trial.reason,trial.metrics]=judge(scope,mode,opt,c,baseline);
+if ~trial.accepted, return; end
+% Only a candidate that can become the new best is worth saving and reloading;
+% a gate-passing but dominated candidate stays an in-memory measurement.
+if ~isempty(bestKey)
+    key=simunanju.metrics.rankingKey(baseline,trial.metrics);
+    if ~better(key,bestKey), return; end
+end
+save_system(probe,file,'SaveDirtyReferencedModels','off'); clear cleanup
+probe=load_system(file); sanitizeCallbacks(probe); cleanup=onCleanup(@() closeOwned(probe));
+[trial.accepted,trial.reason,trial.metrics]=judge(scope,mode,opt,c,baseline);
+end
+
+function [ok,why,q]=judge(scope,mode,opt,c,baseline)
+ok=false; q=[];
+[sem,geo]=simunanju.layout.diagramSignature(scope);
+if ~isequaln(sem,c.semantic), why='拒绝：连接、信号元数据或块行为参数发生变化'; return; end
+if c.policy.restricted && ~isequaln(simunanju.layout.selectionGuard(scope,c.names),c.fixed)
+    why='拒绝：选区外的块、注释或固定信号段发生变化'; return
+end
+% A routing-only polish starts from the current best layout; compare its block
+% geometry to that seed, not to the untouched source diagram.
+if mode=="fan-trunks", before=c.seedGeometry; else, before=c.geometry; end
+[placed,why]=simunanju.layout.validatePlacement(mode,before,geo,sem,c.policy,opt);
+if ~placed,why=['拒绝：' why]; return;end
+if ~isequaln(simunanju.layout.styleSnapshot(scope),c.expectedStyle)
+    why='拒绝：显示样式与源图上预先计算的目标不符';return
+end
+q=simunanju.metrics.layoutMetrics(scope);
+[ok,why]=simunanju.metrics.qualityGate(baseline,q);
+if ~ok && mode=="style-only" && c.wantsStyle && isequaln(geo,c.geometry) && strcmp(why,'no measurable improvement')
+    ok=true; why='仅应用所请求的外观；几何、连接与参数未变';
+end
+end
+
+function tf=better(key,best)
+if isempty(best),tf=true; return; end
+ix=find(key~=best,1); tf=~isempty(ix)&&key(ix)<best(ix);
+end
+
+function notify(opts,step,total,label)
+if ~isempty(opts.OnProgress),opts.OnProgress(step,total,char(label));end
+end
+
+function tf=cancelled(opts)
+tf=~isempty(opts.IsCancelled) && opts.IsCancelled();
+end
+
+function applyCandidate(scope,mode,opt)
+% Runs only against a disposable fresh file; do not use on a caller's model.
+if mode=="refine-routing"
+    simunanju.layout.straightenDetours(scope); return
+end
+if mode=="direct-paths"
+    if opt.OptimizeBlockHeights, simunanju.layout.fitCollector(scope); end
+    simunanju.layout.straightenDetours(scope); return
+elseif mode=="collector-fit"
+    if opt.OptimizeBlockHeights, simunanju.layout.fitCollector(scope); end
+    return
+end
+if mode == "separate-x" || mode == "separate-y"
+    simunanju.layout.separateOverlaps(scope,1+(mode=="separate-y")); return
+end
+if mode == "lane-refine" || mode == "deconflict"
+    simunanju.layout.refineLanes(scope,mode=="deconflict"); return
+end
+if mode ~= "route-only"
+    g = simunanju.layout.buildGraph(scope); n = numel(g.blocks);
+    if n > 0
+        pos = cell2mat(cellfun(@(p) get_param(p,'Position'),g.blocks(:),'UniformOutput',false));
+        roots = g.rootNodes; % all immediate consumers of the diagram's input ports
+        xy = simunanju.layout.layeredLayout(n,g.sz,g.edges,'HGap',opt.HGap,'VGap',opt.VGap, ...
+            'NIn',g.nIn,'NOut',g.nOut,'InOffset',g.inOffset,'OutOffset',g.outOffset, ...
+            'RootNodes',unique(roots,'stable'),'OrderIterations',opt.OrderIterations);
+        xy = round(xy) + min(pos(:,1:2),[],1);
+        if mode == "anchored-columns"
+            % Preserve existing swimlane order while resolving overlaps within each rank.
+            for x = unique(xy(:,1)).'
+                ids = find(xy(:,1)==x); [~,ix] = sortrows([pos(ids,2),ids]); ids = ids(ix);
+                y = -inf;
+                for j=1:numel(ids)
+                    b=ids(j); xy(b,2)=max(pos(b,2),y); y=xy(b,2)+g.sz(b,2)+opt.VGap;
+                end
+            end
+        end
+        for k=1:n
+            proposed=[xy(k,:) xy(k,:)+g.sz(k,:)];
+            if ~isequal(pos(k,:),proposed), set_param(g.blocks{k},'Position',proposed); end
+        end
+        positionPorts(g,xy,opt);
+    end
+end
+% Route the existing root lines. No delete_line/add_line and no stale branch handles.
+ls = find_system(scope,'SearchDepth',1,'FindAll','on','LookUnderMasks','all','FollowLinks','off','Type','line');
+if ~isempty(ls)
+    parents = arrayfun(@(l) get_param(l,'LineParent'),ls);
+    roots = ls(parents==-1);
+    if ~isempty(roots), Simulink.BlockDiagram.routeLine(roots); end
+end
+end
+
+function positionPorts(g,xy,opt)
+nb=numel(g.portBlocks); if nb==0, return; end
+old = cell2mat(cellfun(@(p) get_param(p,'Position'),g.portBlocks(:),'UniformOutput',false));
+sizeP=old(:,3:4)-old(:,1:2); targetY=old(:,2); isInput=false(nb,1); portNo=zeros(nb,1);
+for i=1:nb
+    a=g.portInfo{i}; portNo(i)=a.port; isInput(i)=strcmp(a.kind,'Inport');
+    if isempty(a.peer) || ~isfinite(a.peerPort) || a.peerPort<1, continue; end
+    ph=get_param(a.peer,'PortHandles');
+    if isInput(i), ph=ph.Inport; else, ph=ph.Outport; end
+    if a.peerPort<=numel(ph)
+        pp=get_param(ph(a.peerPort),'Position'); targetY(i)=pp(2)-sizeP(i,2)/2;
+    end
+end
+for side=[true false]
+    ids=find(isInput==side); [~,ord]=sort(portNo(ids)); ids=ids(ord);
+    if isempty(ids), continue; end
+    gap=[0;cumsum(sizeP(ids(1:end-1),2)+max(8,opt.VGap/2))];
+    tops=round(cummax(targetY(ids)-gap)+gap);
+    for j=1:numel(ids)
+        k=ids(j);
+        if side, x=min(xy(:,1))-opt.PortMargin-sizeP(k,1); else, x=max(xy(:,1)+g.sz(:,1))+opt.PortMargin; end
+        tl=[round(x) tops(j)]; proposed=[tl tl+sizeP(k,:)];
+        if ~isequal(old(k,:),proposed), set_param(g.portBlocks{k},'Position',proposed); end
+    end
+end
+end
+
+function closeOwned(h)
+if ishandle(h), close_system(h,0); end
+end
+
+function sanitizeCallbacks(h)
+% Publishing a copy must not replay project save/close hooks.
+try
+    set_param(h,'PreSaveFcn','','PostSaveFcn','','CloseFcn','');
+catch
+end
+end
+
+function cleanScratch(trial,folder)
+% Only remove named files inside this invocation's private directory. The
+% directory may also hold a copied data dictionary and scratch previews.
+files = {trial,fullfile(folder,'winner.slx')};
+for k=1:numel(files), if isfile(files{k}), delete(files{k}); end, end
+if isfolder(folder), [ok,msg]=rmdir(folder,'s'); if ~ok, warning('simunanju:preview:Cleanup','%s',msg); end, end
+end
