@@ -8,7 +8,7 @@
   <img src="https://img.shields.io/badge/MATLAB-R2023b-orange" alt="MATLAB R2023b"/>
   <img src="https://img.shields.io/badge/Simulink-23.2-blue" alt="Simulink 23.2"/>
   <img src="https://img.shields.io/badge/menu%20entries-37-green" alt="37 entries"/>
-  <img src="https://img.shields.io/badge/version-1.2.0-informational" alt="1.2.0"/>
+  <img src="https://img.shields.io/badge/version-1.3.0-informational" alt="1.3.0"/>
   <img src="https://img.shields.io/badge/tests-28%2F28-brightgreen" alt="28/28"/>
   <img src="https://img.shields.io/badge/license-Private-red" alt="Private"/>
 </p>
@@ -67,15 +67,15 @@ SimuNanju 运行在 MATLAB/Simulink 内部，以 clean-room 方式对标 MoRe 5.
 | slrgex_slexLawOfLargeNumbersExample | 9 | 0 → 0 | 0 → 0 | 9 → 12 | **1.33×** |
 | slrgex_fuelsys_fuel_rate_control | 7 | 0 → 0 | 0 → 0 | 6 → 8 | **1.33×** |
 | slrgex_ccaller | 4 | 0 → 0 | 0 → 0 | 2 → 3 | **1.50×** |
-| slrgex_sf_climate_control | 20 | 4 → 8 | 0 → 0 | 33 → 54 | **1.82×** |
+| slrgex_sf_climate_control | 20 | 4 → 9 | 0 → 0 | 33 → 54 | **1.94×** |
 | slrgex_sf_car | 8 | 3 → 10 | 0 → 0 | 22 → 22 | 2.22× |
 | slrgex_f14 | 18 | 2 → 5 | 0 → 0 | 19 → 39 | 2.26× |
 | slrgex_radar_eml | 12 | 0 → 0 | 0 → 0 | 2 → 10 | 5.00× |
 | slrgex_fuelsys | 20 | 0 → 13 | 0 → 0 | 23 → 46 | 6.52× |
 | **slrgex_vdp** | 13 | 0 → 6 | 0 → 0 | 10 → 21 | **6.90×（最差）** |
-| 中位数 | | | | | **1.82×** |
+| 中位数 | | | | | **1.94×** |
 
-**怎么读这张表**：11/11 个模型的**块重叠、穿块线段、非正交线段全部降到 0**（这是硬约束）；**6/11 的交叉数不高于人工排版**。剩下的差距主要在折弯和部分模型的交叉：中位数约为人工布局的 **1.8 倍**缺陷成本，最差 `slrgex_vdp` 为 6.9 倍（6 vs 0 交叉）。
+**怎么读这张表**：11/11 个模型的**块重叠、穿块线段、非正交线段全部降到 0**（这是硬约束）；**6/11 的交叉数不高于人工排版**。剩下的差距主要在折弯和部分模型的交叉：中位数约为人工布局的 **1.9 倍**缺陷成本，最差 `slrgex_vdp` 为 6.9 倍（6 vs 0 交叉）。
 
 本工具能可靠地把"被打乱的图"修成无重叠、无穿块、全正交，**但还没有达到人工精修水平**，更不构成对 MoRe 的优势。
 
@@ -89,7 +89,8 @@ SimuNanju 运行在 MATLAB/Simulink 内部，以 clean-room 方式对标 MoRe 5.
 | 长边水平槽可能回退 | `applyRoutes` 写入后逐网校验，不合格的网退回自动路由 | 部分长边折弯偏多 |
 | 反馈通道只在简单拓扑上验证 | `routeFeedbackLanes` 走底部通道；复杂反馈网会回滚 | 密集反馈模型收益有限 |
 | 车道族"保留走线"一档仍不达标 | 24 通道夹具上 `PreserveRouting=true` 交叉 799→948，被质量门拒绝（`PreserveRouting=false` 为 799→165，通过） | 保留原走线时不要用车道族 |
-| 性能未达标 | 300 块/148 块作用层自动约 28 s（目标 3 s 未达成） | 交互等待明显 |
+| 性能仍未达标 | 300 块/148 块作用层约 28 s（目标 3 s）；小模型已从 120 s 降到 44 s 合计 | 复杂模型仍需等待 |
+| 小模型可能无输出 | `slrgex_sltestTestSequenceDebouncerExample`（4 块）：穿块 3→0、交叉 2→1 的候选要加 8 个折弯，超过门禁允许的 4 个，因此不发布 | 宁可不出图也不发布折弯膨胀的结果；需要时可放宽 `Strategies` 自行取舍 |
 
 ## 通用性验收
 
@@ -201,7 +202,17 @@ simunanju/
 
 ## 性能
 
-小作用层（≤40 块）使用精简候选集，通道族在源图上先做无写入预检。剩余耗时主要来自每个候选一次 Simulink 加载，不是求解器本身。大模型的耗时与内存随模型规模增长，尚未做并行化。
+小作用层（≤40 块）使用精简候选集，通道族在源图上先做无写入预检。
+
+1.3.0 起，通道化路由覆盖的线树不再先交给 `routeLine` 再被覆盖：路由是单候选的最大开销（实测 copy 0.004s / load 0.13–0.42s / metric 0.03–0.10s，而一次策略执行 0.5–1.2s）。被跳过的树若路由自检不通过会立刻补路由，不存在残留旧几何。
+
+| 11 个示例模型合计 | 1.2.0 | 1.3.0 |
+|---|---:|---:|
+| 自动布局总耗时 | 120.0s | **44.3s（−63%）** |
+
+单模型：F-14 23.8→4.2s、fuelsys 17.2→6.1s、climate 16.1→7.2s、boiler 14.4→5.6s。
+
+代价：climate 交叉 8→9（缺陷成本 1.82×→1.94×）。跳过部分线树后，Simulink 在更少的既有线之间路由，个别网的选择变了。其余 10 个模型指标逐项相同。大模型仍未并行化。
 
 ## 基准边界
 

@@ -3,6 +3,27 @@
 All notable changes to SimuNanju are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/).
 
+## [1.3.0] - 2026-12-10
+
+### Changed — 性能
+- **跳过重复路由**：通道化路由会完整覆盖的线树不再先交给 `routeLine`。先由 `coveredRoots` 算出覆盖集（只有**全部叶线**都有路由的树才入选），`rerouteAll` 跳过它们；若某棵树的路由自检不通过，立即对它单独补路由，不会有树停留在块移动前的旧几何。
+- **逐网校验改为绝对判据**：`applyRoutes` 不再与"自动路由结果"比较（跳过后基准会失真），改为"穿块或斜线 >0 即回滚"。这正是上一轮同类改动失败（f14 交叉 5→12、fuelsys 13→64）的原因，本次避开。
+- 实测单候选构成：copy 0.004s、load 0.13–0.42s、metric 0.03–0.10s，而一次策略执行 0.5–1.2s——**路由才是大头**，不是文件 I/O。
+
+### Result
+- 11 个示例模型自动布局合计 **120.0s → 44.3s（−63%）**；F-14 23.8→4.2s、fuelsys 17.2→6.1s、climate 16.1→7.2s。
+- 10/11 模型指标**逐项相同**；climate 交叉 **8→9**（缺陷成本 1.82×→1.94×），中位缺陷成本由 1.82× 变为 **1.94×**。这是用 0.12 的中位质量代价换 63% 提速，已如实记录。
+- 回归 **28/28**。
+
+### Added — 诊断
+- `tests/profile_layout.m`：单模型总耗时、候选数、候选耗时合计、收敛轮数、最慢的三个策略。
+- `tests/microbench_io.m`：copy / load / metric / save 的分项耗时。
+- `tests/diag_no_output.m`：某模型为何完全不发布（块类型、方向、打乱后指标、逐候选判决）。
+- `scripts/run_bench.m` 改为参数化输出目录（此前写死路径，一次运行覆盖了基准 JSON）。
+
+### Docs
+- 新增已知边界：`slrgex_sltestTestSequenceDebouncerExample`（4 块）会**不发布**——清穿块要加 8 个折弯，超过门禁允许的 4 个。宁可不出图也不放宽门禁。
+
 ## [1.2.0] - 2026-12-09
 
 ### Changed — 折弯与长边

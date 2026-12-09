@@ -373,11 +373,21 @@ end
 % Route the existing root lines AND their branch children. Routing only the
 % roots leaves children on the pre-move geometry, which reads as lines through
 % blocks. No delete_line/add_line and no stale branch handles.
-simunanju.layout.rerouteAll(scope);
+% Trees the channel router is about to rewrite completely are skipped: routing
+% is the dominant per-candidate cost. A tree whose route fails its own check is
+% then routed here, so no tree keeps pre-move geometry.
+covered = zeros(0,1);
+if ~isempty(routeInfo)
+    covered = simunanju.layout.coveredRoots(scope,g,routeInfo);
+end
+simunanju.layout.rerouteAll(scope, covered);
 % The auto-router still crosses lines that the ordering kept apart; write the
 % solver's channel polylines over the forward nets when they are available.
 if ~isempty(routeInfo)
-    simunanju.layout.applyRoutes(scope,g,routeInfo);
+    rep = simunanju.layout.applyRoutes(scope,g,routeInfo);
+    if ~isempty(rep.rollbackRoots)
+        simunanju.layout.rerouteAll(scope, setdiff(covered,rep.rollbackRoots));
+    end
 end
 % Feedback nets drawn through the middle of the diagram cross every forward
 % run; give them a lane below the blocks. Only Points change, and a lane that

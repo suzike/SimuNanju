@@ -12,7 +12,7 @@ function report = applyRoutes(scope, G, info)
 %   the routes in its subtree, extended along the exit channel to span every
 %   child branch, and each child gets the suffix of its own route.
 
-report = struct('nets',0,'routed',0,'skipped',0);
+report = struct('nets',0,'routed',0,'skipped',0,'rollbackRoots',zeros(0,1));
 if ~isfield(info,'routes'), return; end
 m = size(G.edges,1);
 if m == 0, return; end
@@ -77,20 +77,22 @@ for r = 1:numel(roots)
     if isempty(ks), continue; end
     report.nets = report.nets + 1;
     snap = snapshot(h);
-    before = treeDefects(h, BP);
     try
         assignTree(h, ks, info.routes(ks), leaf(ks));
-        after = treeDefects(h, BP);
-        % Never publish a net whose written geometry is worse than the
-        % auto-router's: the trunk extension can cross an intermediate column.
-        if after > before
+        % Absolute check, not a comparison against the auto-router: the caller
+        % may have skipped routing this tree, so "before" would be the pre-move
+        % geometry and the comparison meaningless. A route that hits a block or
+        % leaves a diagonal is rolled back and the caller re-routes the tree.
+        if treeDefects(h, BP) > 0
             restore(snap);
+            report.rollbackRoots(end+1,1) = h;
             report.skipped = report.skipped + 1;
         else
             report.routed = report.routed + 1;
         end
     catch
         restore(snap);
+        report.rollbackRoots(end+1,1) = h;
         report.skipped = report.skipped + 1;
     end
 end
