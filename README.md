@@ -8,7 +8,7 @@
   <img src="https://img.shields.io/badge/MATLAB-R2023b-orange" alt="MATLAB R2023b"/>
   <img src="https://img.shields.io/badge/Simulink-23.2-blue" alt="Simulink 23.2"/>
   <img src="https://img.shields.io/badge/menu%20entries-37-green" alt="37 entries"/>
-  <img src="https://img.shields.io/badge/version-1.6.0-informational" alt="1.6.0"/>
+  <img src="https://img.shields.io/badge/version-1.6.1-informational" alt="1.6.1"/>
   <img src="https://img.shields.io/badge/tests-28%2F28-brightgreen" alt="28/28"/>
   <img src="https://img.shields.io/badge/license-Private-red" alt="Private"/>
 </p>
@@ -218,9 +218,25 @@ simunanju/
 
 ## 性能
 
+**先看瓶颈在哪。** 在 `soc_image_rotation`（11 块、14 条线）上逐环节实测：
+
+| 环节 | 耗时 |
+|---|---:|
+| `load_system` | **56.1s** |
+| `save_system` | **14.0s** |
+| `layoutMetrics` | 0.17s |
+| `buildGraph` | 0.04s |
+| `layeredLayout` | 0.23s |
+| `rerouteAll` | 0.64s |
+| `routeFeedbackLanes` | 0.05s |
+
+**求解器本身不到 1 秒；时间几乎全花在 Simulink 加载/保存**——这类 HDL 示例带昂贵的初始化回调（生成激励数据、跑脚本）。布局组合每个候选要复制并加载一次模型，于是被放大成每策略 18 秒。
+
+已知的修法（尚未实现）：**复用同一个已加载副本，在候选之间还原几何**，而不是每个候选重新加载。这会同时改善所有模型，但需要与"每个候选独立副本"的隔离保证重新对账。
+
 小作用层（≤40 块）使用精简候选集，通道族在源图上先做无写入预检。
 
-1.3.0 起，通道化路由覆盖的线树不再先交给 `routeLine` 再被覆盖：路由是单候选的最大开销（实测 copy 0.004s / load 0.13–0.42s / metric 0.03–0.10s，而一次策略执行 0.5–1.2s）。被跳过的树若路由自检不通过会立刻补路由，不存在残留旧几何。
+1.3.0 起，通道化路由覆盖的线树不再先交给 `routeLine` 再被覆盖。
 
 | 11 个示例模型合计 | 1.2.0 | 1.3.0 |
 |---|---:|---:|

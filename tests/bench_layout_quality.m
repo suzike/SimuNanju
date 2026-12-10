@@ -32,10 +32,15 @@ for c = 1:size(cases,1)
     folder = tempname(char(outDir)); mkdir(folder);
     cleanup = onCleanup(@() rmdirQuiet(folder));
     [~,base,ext] = fileparts(name);
-    dd = fullfile(fileparts(src),[base '.sldd']);
     dst = fullfile(folder,['snj_bench_' regexprep(base,'[^A-Za-z0-9]','') ext]);
     copyfile(src,dst); fileattrib(dst,'+w');
-    if isfile(dd), copyfile(dd,fullfile(folder,[base '.sldd'])); end
+    % Data dictionaries are referenced by bare file name, so every .sldd in
+    % the model's own folder has to travel with the copy. Missing them reads as
+    % "dictionary not readable", which looks like a tool failure but is not.
+    dds = dir(fullfile(fileparts(src),'*.sldd'));
+    for k = 1:numel(dds)
+        copyfile(fullfile(dds(k).folder,dds(k).name), folder);
+    end
     % Model callbacks may need the demo folder on the path.
     addpath(fileparts(src));
     try
@@ -45,6 +50,14 @@ for c = 1:size(cases,1)
             close_system(h,0); bdclose('all');
             fprintf('SKIP %-46s (%d blocks)\n', name, human.numBlocks);
             evidence(end+1) = emptyRow(name,grp,'skip','fewer than 3 blocks'); %#ok<AGROW>
+            continue
+        end
+        % A very large layer would dominate the run; record it as too-large
+        % rather than silently spending half an hour on one model.
+        if human.numBlocks > 800
+            close_system(h,0); bdclose('all');
+            fprintf('SKIP %-46s (%d blocks, above the 800-block budget) ', name, human.numBlocks);
+            evidence(end+1) = emptyRow(name,grp,'too-large', sprintf('%d blocks', human.numBlocks));
             continue
         end
         rng(7); blocks = find_system(model,'SearchDepth',1,'Type','Block');
@@ -122,6 +135,20 @@ if any(strcmp(subset,["all","hdl"]))
         hit = dir(fullfile(mr,'toolbox','**',hdlNames{k}));
         if ~isempty(hit)
             rows(end+1,:) = {hdlNames{k},'hdl',fullfile(hit(1).folder,hit(1).name)}; %#ok<AGROW>
+        end
+    end
+end
+if any(strcmp(subset,["all","holdout"]))
+    % Held-out models: large dataflow / hardware designs that share nothing with
+    % the seven control-system demos. They exist to show whether the engine
+    % generalises or only works on the fixture family it was tuned against.
+    holdout = { 'soc_histogram_equalization_frame.slx'; 'soc_image_rotation.slx'; ...
+        'soc_motor_behavior.slx'; 'whdlOFDMRx.slx'; 'whdlOFDMTx.slx'; ...
+        'nrhdlSSBDetection.slx'; 'ltehdlCellSearch.slx'; 'dvbs2hdlReceiver.slx' };
+    for k=1:numel(holdout)
+        hit = dir(fullfile(mr,'toolbox','**',holdout{k}));
+        if ~isempty(hit)
+            rows(end+1,:) = {holdout{k},'holdout',fullfile(hit(1).folder,hit(1).name)}; %#ok<AGROW>
         end
     end
 end

@@ -3,6 +3,29 @@
 All notable changes to SimuNanju are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/).
 
+## [1.6.1] - 2026-12-10
+
+### Measured — 泛化与性能的真实情况
+**泛化（8 个 held-out 模型，与调优族无结构共性）**
+
+| 模型 | 块 | 人工 交叉/折弯 | 恢复后 | 缺陷成本/人工 |
+|---|---:|---|---:|---:|
+| `whdlOFDMRx` / `whdlOFDMTx` | 8 | 0 / 0 | 0 / 0 | 无变化 |
+| `soc_histogram_equalization_frame` | 15 | 0 / 0 | 0 / 0 | 无变化 |
+| `ltehdlCellSearch` | 24 | 18 / 17 | **15** / 35 | **0.96×** |
+| `dvbs2hdlReceiver` | 20 | 1 / 6 | 3 / 40 | 4.57× |
+| `soc_image_rotation` | 11 | 0 / 3 | 12 / 32 | 42.67× |
+| `nrhdlSSBDetection` | 23 | 0 / 0 | 1 / 40 | 48.00× |
+
+**"恢复差"不等于"会破坏好图"**：对未打乱的原图，`soc_image_rotation` 由 3 折弯改善到 1，`ltehdlCellSearch` 被拒绝发布（无候选通过门禁）。基准里的 42× / 48× 衡量的是从打乱状态恢复的能力。
+
+**性能根因（不是算法慢）**：`soc_image_rotation` 上实测 `load_system` **56.1s**、`save_system` **14.0s**，而 `layoutMetrics` 0.17s、`layeredLayout` 0.23s、`rerouteAll` 0.64s——11 个块的求解不到 1 秒，348 秒几乎全是模型加载/保存（HDL 示例带昂贵初始化回调）。修法是复用已加载副本并在候选间还原几何，尚未实现。
+
+### Fixed
+- 基准台的数据字典复制：HDL 示例按裸文件名引用 `<Model>Data.sldd`，不遵循 `<model>.sldd` 约定，四个模型因此报"字典不可读"（是测试台错误，不是工具失败）。改为复制模型同目录全部 `.sldd`。
+- `tests/diag_pristine.m`：区分"从打乱恢复"与"是否会破坏已排好的图"。
+- `tests/diag_push.m` / `tests/probe_phases.m`：逐策略与逐环节计时，以及图边数 vs 实际线数、被虚拟块喂的核心输入端计数。
+
 ## [1.6.0] - 2026-12-10
 
 ### Added — 一条命令的门禁
