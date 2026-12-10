@@ -8,7 +8,7 @@
   <img src="https://img.shields.io/badge/MATLAB-R2023b-orange" alt="MATLAB R2023b"/>
   <img src="https://img.shields.io/badge/Simulink-23.2-blue" alt="Simulink 23.2"/>
   <img src="https://img.shields.io/badge/menu%20entries-37-green" alt="37 entries"/>
-  <img src="https://img.shields.io/badge/version-1.3.0-informational" alt="1.3.0"/>
+  <img src="https://img.shields.io/badge/version-1.4.0-informational" alt="1.4.0"/>
   <img src="https://img.shields.io/badge/tests-28%2F28-brightgreen" alt="28/28"/>
   <img src="https://img.shields.io/badge/license-Private-red" alt="Private"/>
 </p>
@@ -67,13 +67,13 @@ SimuNanju 运行在 MATLAB/Simulink 内部，以 clean-room 方式对标 MoRe 5.
 | slrgex_slexLawOfLargeNumbersExample | 9 | 0 → 0 | 0 → 0 | 9 → 12 | **1.33×** |
 | slrgex_fuelsys_fuel_rate_control | 7 | 0 → 0 | 0 → 0 | 6 → 8 | **1.33×** |
 | slrgex_ccaller | 4 | 0 → 0 | 0 → 0 | 2 → 3 | **1.50×** |
-| slrgex_sf_climate_control | 20 | 4 → 9 | 0 → 0 | 33 → 54 | **1.94×** |
+| slrgex_sf_climate_control | 20 | 4 → 9 | 0 → 0 | 33 → 52 | **1.91×** |
 | slrgex_sf_car | 8 | 3 → 10 | 0 → 0 | 22 → 22 | 2.22× |
 | slrgex_f14 | 18 | 2 → 5 | 0 → 0 | 19 → 39 | 2.26× |
-| slrgex_radar_eml | 12 | 0 → 0 | 0 → 0 | 2 → 10 | 5.00× |
+| slrgex_radar_eml | 12 | 0 → 0 | 0 → 0 | 2 → 8 | 4.00× |
 | slrgex_fuelsys | 20 | 0 → 13 | 0 → 0 | 23 → 46 | 6.52× |
 | **slrgex_vdp** | 13 | 0 → 6 | 0 → 0 | 10 → 21 | **6.90×（最差）** |
-| 中位数 | | | | | **1.94×** |
+| 中位数 | | | | | **1.91×** |
 
 **怎么读这张表**：11/11 个模型的**块重叠、穿块线段、非正交线段全部降到 0**（这是硬约束）；**6/11 的交叉数不高于人工排版**。剩下的差距主要在折弯和部分模型的交叉：中位数约为人工布局的 **1.9 倍**缺陷成本，最差 `slrgex_vdp` 为 6.9 倍（6 vs 0 交叉）。
 
@@ -211,6 +211,8 @@ simunanju/
 | 自动布局总耗时 | 120.0s | **44.3s（−63%）** |
 
 单模型：F-14 23.8→4.2s、fuelsys 17.2→6.1s、climate 16.1→7.2s、boiler 14.4→5.6s。
+
+**绝对值只在同一次会话内可比。** 1.4.0 的 A/B 在同一条件下测得：关闭端口行抛光 109.7s、开启 78.7s（指标也更差），因此抛光同时省时也提质；不同日期之间的总耗时差异主要来自机器状态，不要跨会话比较。
 
 代价：climate 交叉 8→9（缺陷成本 1.82×→1.94×）。跳过部分线树后，Simulink 在更少的既有线之间路由，个别网的选择变了。其余 10 个模型指标逐项相同。大模型仍未并行化。
 

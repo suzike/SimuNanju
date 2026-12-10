@@ -35,6 +35,7 @@ arguments
     opts.DummyGap (1,1) double {mustBeReal,mustBeFinite} = -1   % <0 = auto
     opts.Transpose (1,1) logical = true
     opts.BalanceLayers (1,1) logical = false
+    opts.PortRows (1,1) logical = true
 end
 
 if n == 0 && isequal(size(sz), [0 0]), sz = zeros(0,2); end
@@ -61,7 +62,7 @@ src = e(keep,1); dst = e(keep,2); inPort = e(keep,4);
 outY = outY(keep); inY = inY(keep);
 m = numel(src);
 xy = zeros(n,2);
-info = struct('layers', 0, 'reversedEdges', 0, 'crossings', 0, 'dummies', 0, 'balancedLayers', 0);
+info = struct('layers', 0, 'reversedEdges', 0, 'crossings', 0, 'dummies', 0, 'balancedLayers', 0, 'polishedRows', 0);
 if n == 0, return; end
 
 edgeIds = (1:m)';
@@ -317,6 +318,17 @@ for pass = 1:max(opts.SmoothPasses,1)
     end
     if pass > 1 && isequal(y, before), break; end
 end
+% ---- 6b. 端口行微调 ----
+% PAVA minimises deviation but does not guarantee that connected ports end up
+% on the same row. A leftover few pixels forces two extra bends on that wire
+% AND makes it cut through the verticals of other nets in the gap. Inside a
+% layer the order and the minimum gaps are explicit here, so one small shift
+% can be accepted or rejected exactly.
+polished = 0;
+if opts.PortRows
+    [y,polished] = polishRows(y, orderN, szN, gapN, deltaN, NinE, esrc, n);
+end
+info.polishedRows = polished;
 
 yShift = min(y(1:n));
 xy = [layerX(layer), y(1:n) - yShift];
@@ -394,6 +406,54 @@ for k = 1:m
     routes{k} = Q;
     if sceneAware, scene = [scene; toSeg(Q,k)]; end %#ok<AGROW>
 end
+end
+
+function [y,count] = polishRows(y, orderN, szN, gapN, deltaN, setsIn, esrc, n)
+% Shift a real node inside its layer so one incoming edge becomes straight.
+% Accepted only when the layer stays ordered with its minimum gaps and the sum
+% of |dy| over that node's incoming edges strictly falls.
+maxShift = 12;
+count = 0;
+for l = 1:numel(orderN)
+    nodes = orderN{l};
+    for i = 1:numel(nodes)
+        v = nodes(i);
+        if v > n, continue; end            % never move a dummy
+        a = setsIn{v};
+        if isempty(a), continue; end
+        cur = sum(abs(y(v) - (y(esrc(a)) + deltaN(a))));
+        if cur == 0, continue; end
+        best = 0; bestGain = 0;
+        for k = reshape(a,1,[])
+            d = y(esrc(k)) + deltaN(k) - y(v);   % shift that nulls this edge
+            if abs(d) < 0.5 || abs(d) > maxShift, continue; end
+            ny = y(v) + d;
+            if ~fitsLayer(ny, i, nodes, y, szN, gapN), continue; end
+            nc = sum(abs(ny - (y(esrc(a)) + deltaN(a))));
+            if cur - nc > bestGain
+                bestGain = cur - nc; best = d;
+            end
+        end
+        if best ~= 0
+            y(v) = y(v) + best;
+            count = count + 1;
+        end
+    end
+end
+end
+
+function tf = fitsLayer(ny, i, nodes, y, szN, gapN)
+% Layer order with minimum gaps, both neighbours unchanged.
+tf = false;
+if i > 1
+    p = nodes(i-1);
+    if ny < y(p) + szN(p,2) + gapN(p), return; end
+end
+if i < numel(nodes)
+    nx = nodes(i+1);
+    if y(nx) < ny + szN(nodes(i),2) + gapN(nodes(i)), return; end
+end
+tf = true;
 end
 
 function E = toSeg(P, net)
