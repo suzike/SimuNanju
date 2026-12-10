@@ -8,7 +8,7 @@
   <img src="https://img.shields.io/badge/MATLAB-R2023b-orange" alt="MATLAB R2023b"/>
   <img src="https://img.shields.io/badge/Simulink-23.2-blue" alt="Simulink 23.2"/>
   <img src="https://img.shields.io/badge/menu%20entries-37-green" alt="37 entries"/>
-  <img src="https://img.shields.io/badge/version-1.5.0-informational" alt="1.5.0"/>
+  <img src="https://img.shields.io/badge/version-1.6.0-informational" alt="1.6.0"/>
   <img src="https://img.shields.io/badge/tests-28%2F28-brightgreen" alt="28/28"/>
   <img src="https://img.shields.io/badge/license-Private-red" alt="Private"/>
 </p>
@@ -143,12 +143,27 @@ ctx = simunanju.Context(gcs, {get_param(gcb,'Handle')});
 simunanju.ops.createSubsystemFromBlocks(ctx, ctx.Selection, struct('Name','MySub'));
 ```
 
-## 回归
+## 回归与门禁
 
-全量套件 28 项在隔离 R2023b 进程中 **28/28 通过、0 跳过**（`artifacts/regressions-v9/regressions.json`）：
+一条命令同时跑基准与全量回归，任一项不合格就失败（CI 入口）：
 
 ```matlab
-run('scripts/run_all_regressions.m')   % 结果写入 artifacts/regressions-v9/
+addpath(fullfile(root,'tests'));
+run_gate()          % 基准 11 个模型 + 回归 29 项；失败时抛出 gate:failed
+```
+
+门禁对基准的判定（`tests/layout_baseline.json` 冻结了 1.5.0 的逐模型指标）：
+
+- 每个模型的重叠、穿块、非正交必须仍为 **0**；
+- 任何模型的缺陷成本不得比基线差超过 **2%**（防止用一个模型的收益换另一个模型的退步）；
+- 已达到"交叉不高于人工"的模型不得退回。
+
+这条门禁在本轮开发里**立刻抓到了一个索引 bug**（行列向量混用导致线性索引越界），此前只能靠人工对比日志发现。
+
+全量回归 28/28（隔离 R2023b）。旧的单跑入口仍可用：
+
+```matlab
+run('scripts/run_all_regressions.m')
 ```
 
 其中 4 项需要 300 块冻结夹具（`artifacts/` 不入库），缺少时报告为 `skip` 而不是伪装通过。

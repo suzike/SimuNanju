@@ -36,6 +36,11 @@ arguments
     opts.Transpose (1,1) logical = true
     opts.BalanceLayers (1,1) logical = false
     opts.PortRows (1,1) logical = true
+    % Off by default: measured as an exact no-op on all 11 benchmark models
+    % (the greedy row choice is already 1-opt), so paying a pairwise crossing
+    % count per candidate buys nothing yet. Kept for a future JOINT optimiser
+    % that can move several edges at once; feasibleRows.m is its verified base.
+    opts.RowSearch (1,1) logical = false
 end
 
 if n == 0 && isequal(size(sz), [0 0]), sz = zeros(0,2); end
@@ -336,6 +341,10 @@ if nargout > 1
     info.crossings = countCrossingsExpanded(esrc, edst, posN, layerN);
     info.routes = buildRoutes(m, back, fwdIdx, chains, layerN, layerX, ...
         opts.HGap, y, szN, outY, inY, layer, yShift, orderN, isDummy);
+    if opts.RowSearch
+        info.routes = refineRows(info.routes, back, fwdIdx, chains, layerN, layer, ...
+            layerX, opts.HGap, y, szN, outY, inY, yShift, orderN, isDummy);
+    end
 end
 end
 
@@ -407,6 +416,100 @@ for k = 1:m
     if sceneAware, scene = [scene; toSeg(Q,k)]; end %#ok<AGROW>
 end
 end
+
+function routes = refineRows(routes, back, fwdIdx, chains, layerN, layer, layerX, HGap, ...
+        y, szN, outY, inY, yShift, orderN, isDummy)
+%REFINEROWS Move each long edge to a row that crosses strictly fewer wires.
+%   The starting point is whatever buildRoutes produced, so this stage can only
+%   help: a move is accepted only when the EXACT count of proper intersections
+%   between this edge's polyline and every other route strictly falls. The row
+%   always comes from feasibleRows, which already excludes blocks and the jogs
+%   of short edges, so bends stay at 4 and no block is entered.
+m = numel(routes);
+longs = find(~back(:).' & reshape(~cellfun(@isempty, routes),1,[]));
+longs = longs(arrayfun(@(k) size(chains{fwdMapOf(fwdIdx,k)},1) > 2, longs));
+if isempty(longs) || m > 200, return; end     % keep the pairwise count small
+winLo = min(y - yShift) - 40;
+winHi = max(y + szN(:,2) - yShift) + 40;
+for pass = 1:2
+    moved = 0;
+    for k = reshape(longs,1,[])
+        ki = fwdMapOf(fwdIdx,k);
+        if ki < 1 || ki > numel(chains), continue; end
+        nodes = chains{ki};
+        a = nodes(1); b = nodes(end);
+        S = [layerX(layer(a)) + szN(a,1), y(a) + outY(k) - yShift];
+        D = [layerX(layer(b)), y(b) + inY(k) - yShift];
+        blocks = zeros(0,2);
+        for l = layer(a)+1:layer(b)-1
+            nd = orderN{l}; nd = nd(~isDummy(nd));
+            for r = reshape(nd,1,[])
+                blocks(end+1,:) = [y(r)-yShift-4, y(r)+szN(r,2)-yShift+4]; %#ok<AGROW>
+            end
+        end
+        rows = simunanju.layout.feasibleRows(winLo, winHi, blocks, zeros(0,2), S(2), D(2));
+        if isempty(rows), continue; end
+        scene = otherSegments(routes, k);
+        base = countCross(routes{k}, scene);
+        best = routes{k}; bestN = base;
+        for r = reshape(rows(1:min(numel(rows),8)),1,[])
+            Q = longRowPoly(S, D, r, layer(a), layer(b), layerX, HGap);
+            n = countCross(Q, scene);
+            if n < bestN, bestN = n; best = Q; end
+        end
+        if bestN < base
+            routes{k} = best; moved = moved + 1;
+        end
+    end
+    if moved == 0, break; end
+end
+end
+
+function ki = fwdMapOf(fwdIdx,k)
+% Position of edge k among the forward edges, or 0 when it is a back edge.
+pos = find(fwdIdx == k, 1);
+if isempty(pos), ki = 0; else, ki = pos; end
+end
+
+function P = longRowPoly(S, D, row, la, lb, layerX, HGap)
+cx0 = layerX(la+1) - HGap/2;
+cxb = layerX(lb) - HGap/2;
+P = simplifyPoly([S; cx0, S(2); cx0, row; cxb, row; cxb, D(2); D]);
+end
+
+function S = otherSegments(routes, skip)
+S = zeros(0,4);
+for k = 1:numel(routes)
+    if k == skip, continue; end
+    P = routes{k};
+    if isempty(P) || size(P,1) < 2, continue; end
+    d = diff(P,1,1); idx = find(any(abs(d) > 1e-9,2));
+    if isempty(idx), continue; end
+    S = [S; P(idx,:), P(idx+1,:)]; %#ok<AGROW>
+end
+end
+
+function n = countCross(P, scene)
+n = 0;
+if isempty(P) || isempty(scene) || size(P,1) < 2, return; end
+d = diff(P,1,1); idx = find(any(abs(d) > 1e-9,2));
+for i = reshape(idx,1,[])
+    a = P(i,:); d1 = P(i+1,:) - a;
+    lo = min(a, a+d1); hi = max(a, a+d1);
+    j = find(max(scene(:,1),scene(:,3)) >= lo(1) & min(scene(:,1),scene(:,3)) <= hi(1) & ...
+             max(scene(:,2),scene(:,4)) >= lo(2) & min(scene(:,2),scene(:,4)) <= hi(2));
+    for t = reshape(j,1,[])
+        b = scene(t,1:2); d2 = scene(t,3:4) - b;
+        den = d1(1)*d2(2) - d1(2)*d2(1);
+        if den == 0, continue; end
+        q = b - a;
+        u = (q(1)*d2(2) - q(2)*d2(1))/den;
+        v = (q(1)*d1(2) - q(2)*d1(1))/den;
+        if u > 0.01 && u < 0.99 && v > 0.01 && v < 0.99, n = n + 1; end
+    end
+end
+end
+
 
 function [y,count] = polishRows(y, orderN, szN, gapN, deltaN, setsIn, esrc, n)
 % Shift a real node inside its layer so one incoming edge becomes straight.

@@ -1,0 +1,193 @@
+{
+  "release": "1.5.0",
+  "note": "Frozen from the 1.5.0 default portfolio. The gate fails when a model is worse than this, or when any hard defect appears.",
+  "models": [
+    {
+      "model": "slrgex_ccaller.slx",
+      "blocks": 4,
+      "human": {
+        "crossings": 0,
+        "bends": 2
+      },
+      "after": {
+        "overlaps": 0,
+        "through": 0,
+        "nonOrth": 0,
+        "crossings": 0,
+        "bends": 3
+      },
+      "defectCostRatio": 1.5,
+      "strategy": "fan-trunks"
+    },
+    {
+      "model": "slrgex_cfunction.slx",
+      "blocks": 3,
+      "human": {
+        "crossings": 0,
+        "bends": 1
+      },
+      "after": {
+        "overlaps": 0,
+        "through": 0,
+        "nonOrth": 0,
+        "crossings": 0,
+        "bends": 1
+      },
+      "defectCostRatio": 1,
+      "strategy": "fan-trunks"
+    },
+    {
+      "model": "slrgex_f14.slx",
+      "blocks": 18,
+      "human": {
+        "crossings": 2,
+        "bends": 19
+      },
+      "after": {
+        "overlaps": 0,
+        "through": 0,
+        "nonOrth": 0,
+        "crossings": 5,
+        "bends": 39
+      },
+      "defectCostRatio": 2.2571,
+      "strategy": "fan-trunks"
+    },
+    {
+      "model": "slrgex_fuelsys.slx",
+      "blocks": 20,
+      "human": {
+        "crossings": 0,
+        "bends": 23
+      },
+      "after": {
+        "overlaps": 0,
+        "through": 0,
+        "nonOrth": 0,
+        "crossings": 13,
+        "bends": 46
+      },
+      "defectCostRatio": 6.5217,
+      "strategy": "port-layers-balanced"
+    },
+    {
+      "model": "slrgex_fuelsys_fuel_rate_control.slx",
+      "blocks": 7,
+      "human": {
+        "crossings": 0,
+        "bends": 6
+      },
+      "after": {
+        "overlaps": 0,
+        "through": 0,
+        "nonOrth": 0,
+        "crossings": 0,
+        "bends": 8
+      },
+      "defectCostRatio": 1.3333,
+      "strategy": "fan-trunks"
+    },
+    {
+      "model": "slrgex_radar_eml.slx",
+      "blocks": 12,
+      "human": {
+        "crossings": 0,
+        "bends": 2
+      },
+      "after": {
+        "overlaps": 0,
+        "through": 0,
+        "nonOrth": 0,
+        "crossings": 0,
+        "bends": 8
+      },
+      "defectCostRatio": 4,
+      "strategy": "port-layers"
+    },
+    {
+      "model": "slrgex_sf_car.slx",
+      "blocks": 8,
+      "human": {
+        "crossings": 3,
+        "bends": 22
+      },
+      "after": {
+        "overlaps": 0,
+        "through": 0,
+        "nonOrth": 0,
+        "crossings": 10,
+        "bends": 22
+      },
+      "defectCostRatio": 2.2174,
+      "strategy": "fan-trunks"
+    },
+    {
+      "model": "slrgex_sf_climate_control.slx",
+      "blocks": 20,
+      "human": {
+        "crossings": 4,
+        "bends": 33
+      },
+      "after": {
+        "overlaps": 0,
+        "through": 0,
+        "nonOrth": 0,
+        "crossings": 9,
+        "bends": 52
+      },
+      "defectCostRatio": 1.9077,
+      "strategy": "port-layers"
+    },
+    {
+      "model": "slrgex_slexLawOfLargeNumbersExample.slx",
+      "blocks": 9,
+      "human": {
+        "crossings": 0,
+        "bends": 9
+      },
+      "after": {
+        "overlaps": 0,
+        "through": 0,
+        "nonOrth": 0,
+        "crossings": 0,
+        "bends": 12
+      },
+      "defectCostRatio": 1.3333,
+      "strategy": "fan-trunks"
+    },
+    {
+      "model": "slrgex_stt_boiler.slx",
+      "blocks": 7,
+      "human": {
+        "crossings": 0,
+        "bends": 6
+      },
+      "after": {
+        "overlaps": 0,
+        "through": 0,
+        "nonOrth": 0,
+        "crossings": 0,
+        "bends": 7
+      },
+      "defectCostRatio": 1.1667,
+      "strategy": "fan-trunks"
+    },
+    {
+      "model": "slrgex_vdp.slx",
+      "blocks": 13,
+      "human": {
+        "crossings": 0,
+        "bends": 10
+      },
+      "after": {
+        "overlaps": 0,
+        "through": 0,
+        "nonOrth": 0,
+        "crossings": 4,
+        "bends": 21
+      },
+      "defectCostRatio": 5.3,
+      "strategy": "port-layers-pitch"
+    }
+  ]
+}
