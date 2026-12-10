@@ -8,7 +8,7 @@
   <img src="https://img.shields.io/badge/MATLAB-R2023b-orange" alt="MATLAB R2023b"/>
   <img src="https://img.shields.io/badge/Simulink-23.2-blue" alt="Simulink 23.2"/>
   <img src="https://img.shields.io/badge/menu%20entries-37-green" alt="37 entries"/>
-  <img src="https://img.shields.io/badge/version-1.4.0-informational" alt="1.4.0"/>
+  <img src="https://img.shields.io/badge/version-1.5.0-informational" alt="1.5.0"/>
   <img src="https://img.shields.io/badge/tests-28%2F28-brightgreen" alt="28/28"/>
   <img src="https://img.shields.io/badge/license-Private-red" alt="Private"/>
 </p>
@@ -90,6 +90,7 @@ SimuNanju 运行在 MATLAB/Simulink 内部，以 clean-room 方式对标 MoRe 5.
 | 反馈通道只在简单拓扑上验证 | `routeFeedbackLanes` 走底部通道；复杂反馈网会回滚 | 密集反馈模型收益有限 |
 | 车道族"保留走线"一档仍不达标 | 24 通道夹具上 `PreserveRouting=true` 交叉 799→948，被质量门拒绝（`PreserveRouting=false` 为 799→165，通过） | 保留原走线时不要用车道族 |
 | 性能仍未达标 | 300 块/148 块作用层约 28 s（目标 3 s）；小模型已从 120 s 降到 44 s 合计 | 复杂模型仍需等待 |
+| 端口间距候选有额外开销 | `port-layers-pitch` 让 `slrgex_vdp` 6.90×→5.30×、无模型退步，但每轮多一次模型复制；单独把它当默认会撑坏 f14/climate | 它只作为候选存在，由质量门按模型选 |
 | 小模型可能无输出 | `slrgex_sltestTestSequenceDebouncerExample`（4 块）：穿块 3→0、交叉 2→1 的候选要加 8 个折弯，超过门禁允许的 4 个，因此不发布 | 宁可不出图也不发布折弯膨胀的结果；需要时可放宽 `Strategies` 自行取舍 |
 
 ## 通用性验收

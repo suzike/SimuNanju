@@ -8,7 +8,7 @@ whA=a(:,3:4)-a(:,1:2); whB=b(:,3:4)-b(:,1:2); types=string(cellfun(@(x)x{2},sema
 ports=ismember(types,["Inport","Outport"]); dx=b(:,1)-a(:,1); dy=b(:,2)-a(:,2); resized=any(whA~=whB,2);
 if any(whA(:,1)~=whB(:,1)),why='不允许改变块宽';return;end
 if ~policy.optimizeHeight && any(resized),why='关闭块高优化时改变了尺寸';return;end
-if any(resized & ~ismember(types,["BusSelector","BusCreator","Mux","Demux","SubSystem","Sum"])),why='不支持的块类型被缩放';return;end
+if any(resized & ~ismember(types,simunanju.layout.resizableTypes())),why='不支持的块类型被缩放';return;end
 if any(b(:,4)<=b(:,2)),why='出现无效的块高';return;end
 if mode=="refine-height-fit" || mode=="height-fit"
     if any(dx) || any(dy(~resized)),why='块高候选移动了不应移动的块';return;end

@@ -248,8 +248,8 @@ catch ME
     % Keep the innermost frame: "candidate failed" alone made a one-line bug
     % take a debug session to locate.
     where='';
-    if ~isempty(ME.stack)
-        where=sprintf(' [%s:%d]',ME.stack(1).name,ME.stack(1).line);
+    for k = 1:min(3,numel(ME.stack))
+        where=[where sprintf(' [%s:%d]',ME.stack(k).name,ME.stack(k).line)]; %#ok<AGROW>
     end
     trial.reason=sprintf('候选执行失败：%s%s',ME.message,where); trial.errorId=ME.identifier; return
 end
@@ -329,14 +329,18 @@ if mode ~= "route-only"
     % right-facing ports cannot be joined without a loop at any x ordering, so
     % mirror it before the column layout. Graphical only: port numbers,
     % parameters and connectivity are untouched.
-    if ismember(mode,["port-layers","port-layers-balanced","anchored-columns"])
+    if ismember(mode,["port-layers","port-layers-balanced","port-layers-pitch","anchored-columns"])
         [flipped,unflip]=simunanju.layout.normalizeOrientation(scope); %#ok<ASGLU>
         if flipped>0
             note=sprintf('已镜像 %d 个反向块（仅图形方向，端口与连接不变）',flipped);
         end
     end
-    g = simunanju.layout.buildGraph(scope); n = numel(g.blocks);
-    if n > 0
+    % Two placement rounds at most: the first may discover that some blocks
+    % need a coarser port pitch, and a height change invalidates the geometry
+    % the solver produced, so the solve is repeated once with the new sizes.
+    for attempt = 1:2
+        g = simunanju.layout.buildGraph(scope); n = numel(g.blocks);
+        if n == 0, break; end
         pos = cell2mat(cellfun(@(p) get_param(p,'Position'),g.blocks(:),'UniformOutput',false));
         roots = g.rootNodes; % all immediate consumers of the diagram's input ports
         org = min(pos(:,1:2),[],1);
@@ -344,7 +348,7 @@ if mode ~= "route-only"
             'NIn',g.nIn,'NOut',g.nOut,'InOffset',g.inOffset,'OutOffset',g.outOffset, ...
             'RootNodes',unique(roots,'stable'),'OrderIterations',opt.OrderIterations, ...
             'BalanceLayers',mode=="port-layers-balanced", ...
-            'PortRows',mode=="port-layers");
+            'PortRows',string(mode)=="port-layers" || string(mode)=="port-layers-pitch");
         xy = round(xy) + org;
         if mode == "anchored-columns"
             % Preserve existing swimlane order while resolving overlaps within each rank.
@@ -362,6 +366,7 @@ if mode ~= "route-only"
             if ~isequal(pos(k,:),proposed), set_param(g.blocks{k},'Position',proposed); end
         end
         positionPorts(g,xy,opt);
+        routeInfo = [];
         if ~isempty(linfo) && isfield(linfo,'routes')
             rt = linfo.routes;
             for k=1:numel(rt)
@@ -369,8 +374,21 @@ if mode ~= "route-only"
             end
             linfo.routes = rt; routeInfo = linfo;
         end
+        % Port pitch: a 5-port Sum 30px tall spaces its inputs 5px apart, so no
+        % wire can land on its row. Growing the block coarsens the pitch.
+        if attempt == 1 && mode == "port-layers-pitch"
+            pitch = simunanju.layout.fitPortPitch(scope);
+            if pitch.resized == 0, break; end
+            if isempty(note)
+                note = sprintf('已按端口间距调整 %d 个块高', pitch.resized);
+            else
+                note = sprintf('%s；已按端口间距调整 %d 个块高', note, pitch.resized);
+            end
+        else
+            break
+        end
     end
-end
+    end
 % Route the existing root lines AND their branch children. Routing only the
 % roots leaves children on the pre-move geometry, which reads as lines through
 % blocks. No delete_line/add_line and no stale branch handles.

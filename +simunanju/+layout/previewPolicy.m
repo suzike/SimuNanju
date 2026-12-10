@@ -1,16 +1,16 @@
 function policy=previewPolicy(scope,opt)
 % Construct a reproducible scope/strategy contract before touching any copy.
 fullAuto=["channel-lanes","channel-keep-fit","channel-routed","channel-fit","channel-branches", ...
-    "port-layers","port-layers-balanced","anchored-columns","lane-refine","route-only","direct-paths","best-local","fan-trunks"];
+    "port-layers","port-layers-pitch","port-layers-balanced","anchored-columns","lane-refine","route-only","direct-paths","best-local","fan-trunks"];
 % Small scopes finish in a fraction of the candidate loads; all winners seen on
 % real small models are in this subset.
-smallAuto=["port-layers","port-layers-balanced","anchored-columns","lane-refine","route-only","best-local","fan-trunks"];
+smallAuto=["port-layers","port-layers-pitch","port-layers-balanced","anchored-columns","lane-refine","route-only","best-local","fan-trunks"];
 regionAuto=["selection-auto","selection-route","selection-refine"];
 fullRefine=["refine-routing","refine-align","refine-overlaps","fan-trunks"];
 regionRefine=["selection-route","refine-align","selection-refine"];
 allowed=unique([fullAuto,regionAuto,fullRefine,regionRefine,"selection-align","height-fit", ...
     "refine-height-fit","style-only","deconflict","separate-x","separate-y","collector-fit", ...
-    "local-repair","fit-and-repair","paths-and-repair","axis-flow"]);
+    "local-repair","fit-and-repair","paths-and-repair","axis-flow","port-layers-pitch"]);
 explicit=reshape(string(opt.Strategies),1,[]);
 if ~all(ismember(explicit,allowed)),error('simunanju:preview:Strategy','存在未知的候选布局。');end
 mode=opt.Mode;
