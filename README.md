@@ -8,7 +8,7 @@
   <img src="https://img.shields.io/badge/MATLAB-R2023b-orange" alt="MATLAB R2023b"/>
   <img src="https://img.shields.io/badge/Simulink-23.2-blue" alt="Simulink 23.2"/>
   <img src="https://img.shields.io/badge/menu%20entries-37-green" alt="37 entries"/>
-  <img src="https://img.shields.io/badge/version-1.6.1-informational" alt="1.6.1"/>
+  <img src="https://img.shields.io/badge/version-1.6.2-informational" alt="1.6.2"/>
   <img src="https://img.shields.io/badge/tests-28%2F28-brightgreen" alt="28/28"/>
   <img src="https://img.shields.io/badge/license-Private-red" alt="Private"/>
 </p>
@@ -142,6 +142,14 @@ simunanju.ops.autoConnect(ctx, struct('Scope', gcb));
 ctx = simunanju.Context(gcs, {get_param(gcb,'Handle')});
 simunanju.ops.createSubsystemFromBlocks(ctx, ctx.Selection, struct('Name','MySub'));
 ```
+
+## 排得不好时怎么报
+
+```matlab
+simunanju.diagnose()      % 对当前系统跑一次，打印可整段复制的报告
+```
+
+报告包含：块/线数、**图里有多少核心输入是被 Bus/From/Goto 这类虚拟块喂的**、运行前指标、每个候选的判决与被拒原因、最终结果或"未发布"的原因。把这些贴出来就能定位是"图建断了"还是"算法不适配"。
 
 ## 回归与门禁
 

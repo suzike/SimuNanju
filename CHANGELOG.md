@@ -3,6 +3,17 @@
 All notable changes to SimuNanju are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/).
 
+## [1.6.2] - 2026-12-10
+
+### Added — 失败回报命令
+```matlab
+simunanju.diagnose()          % 当前系统
+simunanju.diagnose(gcs, out)  % 指定输出目录
+```
+一次运行并打印可整段复制的报告：版本、作用域、块/线数、图边数、**被虚拟块（Bus/From/Goto）喂的核心输入数**、运行前指标、每个候选的判决与原因、最终发布结果或"未发布"的原因。用于把真实模型的失败变成可定位的证据，而不是"排得不好"。
+
+不给模型写入：诊断沿用工具原有的副本机制。
+
 ## [1.6.1] - 2026-12-10
 
 ### Measured — 泛化与性能的真实情况
