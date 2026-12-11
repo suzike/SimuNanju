@@ -24,7 +24,13 @@ for k=1:numel(handles)
 end
 parent=string(get_param(char(srcSys),'Parent'));
 if strlength(parent)==0
-    error('simunanju:split:NoParent','The current system has no parent.');
+    % At the model root there is no "beside this system": a parallel split is
+    % exactly a subsystem created in this layer. Delegate so the operation is
+    % available at the top level instead of refusing it.
+    r=simunanju.ops.createSubsystemFromBlocks(ctx,handles,struct('Name',opts.Name));
+    r.sourceSystem=srcSys; r.parent=srcSys;
+    report=r;
+    return
 end
 names=arrayfun(@(h) string(get_param(h,'Name')),handles);
 nName=uniqueName(srcSys,string(opts.Name));

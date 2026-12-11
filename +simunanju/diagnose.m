@@ -105,7 +105,7 @@ fprintf('=== end ===\n');
 end
 
 function v = simunanjuVersion()
-v = '1.6.2';
+v = '1.7.0';
 end
 
 function out = ternary(c,a,b)

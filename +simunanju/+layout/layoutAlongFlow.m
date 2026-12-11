@@ -17,8 +17,10 @@ ori=cellfun(@(b)get_param(b,'Orientation'),blocks,'UniformOutput',false);
 if ~all(strcmp(ori,ori{1})) || ~ismember(ori{1},{'left','up','down'}),return;end
 orient=ori{1}; detail=orient;
 for i=1:n
-    if any(~structfun(@isempty,rmfield(ph{i},{'Inport','Outport'}))) || ~isempty(get_param(blocks{i},'MoveFcn')) || ...
-            ~strcmp(get_param(blocks{i},'StaticLinkStatus'),'none') || strcmp(get_param(blocks{i},'Mask'),'on')
+    % Library-linked and masked blocks are ordinary nodes: this pass only
+    % writes Position, and neither the library nor the block's contents are
+    % touched. Non-data pins and MoveFcn are still refused.
+    if any(~structfun(@isempty,rmfield(ph{i},{'Inport','Outport'}))) || ~isempty(get_param(blocks{i},'MoveFcn'))
         detail='unsupported block or pin';return
     end
 end

@@ -1,5 +1,7 @@
 classdef AutoLayout < simunanju.actions.Action
-%AUTOLAYOUT Preview a layout without writing to the diagram in the editor.
+%AUTOLAYOUT Lay out the current layer and write the result back into the model.
+%   One click arranges the open subsystem, the way MoRe does: blocks move and
+%   lines re-route in the diagram you are looking at, as a single undo entry.
     properties
         HGap (1,1) double = 70
         VGap (1,1) double = 40
@@ -8,9 +10,9 @@ classdef AutoLayout < simunanju.actions.Action
     end
     methods
         function s = metadata(~)
-            s = struct('id','autoLayout','labelEN','Preview auto layout (copy)', ...
-                'labelZH','自动布局预览（副本）','category','layout', ...
-                'description','预览当前层或框选区域；选区外的块和独立信号线保持原样。');
+            s = struct('id','autoLayout','labelEN','Auto Layout', ...
+                'labelZH','自动布局','category','layout', ...
+                'description','直接排布当前层或框选区域并写回模型；一次撤销可回到原状。');
         end
         function modes = strategies(~)
             modes = strings(1,0); % default portfolio in previewLayout
@@ -23,26 +25,26 @@ classdef AutoLayout < simunanju.actions.Action
             scope=char(ctx.SystemPath);
             % Selecting a subsystem treats it as a block in this layer. Enter
             % it first to arrange its contents. An empty selection means all.
-            menuPreview(obj,scope,ctx.selectedHandles(),interactive,ctx.DryRun);
+            menuPreview(obj,scope,ctx.selectedHandles(),interactive,ctx.DryRun,ctx);
         end
     end
 end
 
-function menuPreview(obj,scope,selection,interactive,dryRun)
+function menuPreview(obj,scope,selection,interactive,dryRun,ctx)
 % Simulink edits must stay in the connected desktop. Pump UI callbacks only at
 % candidate/checkpoint boundaries; do not launch a second MATLAB process.
 bar=[]; busyName='SimuNanjuLayoutBusy';
 if isappdata(groot,busyName), showNotice(interactive,'已有布局预览正在运行。');return;end
 setappdata(groot,busyName,true); unlock=onCleanup(@() clearBusy(busyName));
 if interactive
-    bar=waitbar(0,'读取当前图层…','Name','SimuNanju · 自动布局预览', ...
+    bar=waitbar(0,'读取当前图层…','Name','SimuNanju · 自动布局', ...
         'CreateCancelBtn',@stopRequested,'CloseRequestFcn',@stopRequested);
     dismiss=onCleanup(@() closeProgress(bar));
     setappdata(bar,'SimuNanjuCancel',false); drawnow;
 end
 prefs=simunanju.layoutPreferences(); mode='auto'; optHeight=prefs.OptimizeAutoHeights;
 if strcmp(obj.id(),'refineLayout'),mode='refine';optHeight=prefs.OptimizeRefineHeights;end
-flags={'OpenPreview',~dryRun,'HGap',obj.HGap,'VGap',obj.VGap,'PortMargin',obj.PortMargin, ...
+flags={'OpenPreview',false,'HGap',obj.HGap,'VGap',obj.VGap,'PortMargin',obj.PortMargin, ...
        'Mode',mode,'Selection',selection,'IncludeBlocksWithoutPorts',prefs.IncludeBlocksWithoutPorts, ...
        'OptimizeBlockHeights',optHeight,'RefineMaxShift',prefs.RefineMaxShift, ...
        'ApplyStyle',prefs.ApplyStyle,'Style',prefs.Style,'OrderIterations',obj.OrderIterations, ...
@@ -64,13 +66,23 @@ catch ME
 end
 clear dismiss unlock
 if r.cancelled
-    fprintf('[SimuNanju] 已取消；未发布副本，原图未改动。\n'); return
+    fprintf('[SimuNanju] 已取消；原图未改动。\n'); return
 end
     if r.accepted
-        fprintf('[SimuNanju] %s | 重叠 %d→%d，穿块 %d→%d，交叉 %d→%d，折弯 %d→%d。\n副本：%s\n', ...
+        fprintf('[SimuNanju] %s | 重叠 %d→%d，穿块 %d→%d，交叉 %d→%d，折弯 %d→%d。\n', ...
             r.strategy,r.baseline.numBlockOverlaps,r.metrics.numBlockOverlaps,r.baseline.numLinesCrossingBlocks, ...
-            r.metrics.numLinesCrossingBlocks,r.baseline.numCrossings,r.metrics.numCrossings,r.baseline.numBends,r.metrics.numBends,r.file);
-        if isfield(r,'sourceScope'),fprintf('仅图形预览：没有复制原工程的仿真配置或工作区。\n');end
+            r.metrics.numLinesCrossingBlocks,r.baseline.numCrossings,r.metrics.numCrossings,r.baseline.numBends,r.metrics.numBends);
+        if dryRun
+            fprintf('[SimuNanju] 试运行：未写回模型。预览副本：%s\n',r.file);
+        else
+            try
+                ap=simunanju.applyLayoutInPlace(r,ctx);
+                fprintf('[SimuNanju] %s。\n',ap.reason);
+            catch ME
+                showNotice(interactive,['布局已算出，但没能写回模型：' ME.message ...
+                    newline '预览副本保留在：' r.file]);
+            end
+        end
     else
         for k=1:numel(r.trials),fprintf('[SimuNanju] %s: %s\n',r.trials(k).strategy,r.trials(k).reason);end
         if ~isempty(r.trials) && all(~cellfun(@isempty,{r.trials.errorId}))

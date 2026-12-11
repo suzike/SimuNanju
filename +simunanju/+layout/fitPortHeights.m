@@ -76,10 +76,22 @@ end
 end
 
 function ok = editable(b,type)
-ok = strcmp(get_param(b,'StaticLinkStatus'),'none') && strcmp(get_param(b,'Mask'),'off') && ...
-    strcmp(get_param(b,'Commented'),'off') && isempty(get_param(b,'MoveFcn'));
+% A library-linked or masked block is an ordinary block for layout: its size
+% may change. What must not change is anything inside it, so only a leaf
+% instance (one whose content lives in the library, not in this diagram) may
+% be resized. Plain blocks keep exactly the previous rules.
+ok = strcmp(get_param(b,'Commented'),'off') && isempty(get_param(b,'MoveFcn'));
+if ok && (~strcmp(get_param(b,'StaticLinkStatus'),'none') || strcmp(get_param(b,'Mask'),'on'))
+    ok = ~simunanju.layout.hasModelContent(b);
+end
 if ok && strcmp(type,'SubSystem')
-    ok = strcmp(get_param(b,'Permissions'),'ReadWrite') && strcmpi(get_param(b,'SFBlockType'),'NONE') && ...
+    % A Stateflow chart is a leaf icon here: its states live in the chart's own
+    % coordinate space, so changing the block height only re-spaces the ports -
+    % exactly the fix for a port that is 20 px away from its peer. Charts used
+    % to be excluded, which is why a 2-bend jog survived next to a state machine.
+    sf = get_param(b,'SFBlockType');
+    leafChart = any(strcmpi(sf,{'Chart','State Transition Table','Truth Table'}));
+    ok = strcmp(get_param(b,'Permissions'),'ReadWrite') && (leafChart || strcmpi(sf,'NONE')) && ...
         isempty(get_param(b,'ReferencedSubsystem')) && strcmp(get_param(b,'Variant'),'off');
 end
 end

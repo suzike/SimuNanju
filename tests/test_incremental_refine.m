@@ -135,7 +135,8 @@ end
 
 function checkFullLayer(folder)
 % Empty selection, default vs opt-in budget, no creeping, colliding proposal,
-% masked peer, backward wire, and a hand detour BETWEEN selected ordinary blocks.
+% a masked peer (ordinary block: its Position may change), backward wire, and a
+% hand detour BETWEEN selected ordinary blocks.
 name = freshName('limits'); h = new_system(name,'Model','ErrorIfShadowed'); cl = onCleanup(@() close_system(h,0));
 file = fullfile(folder,[name '.slx']);
 for item = {'Near',100,10; 'Far',200,15; 'Blocked',300,10; 'Masked',400,10; 'Hand',500,10}.'
@@ -163,14 +164,18 @@ add_block('built-in/Gain',[name '/BoundaryGain'],'Position',[300 710 345 740]);
 add_line(name,'Boundary/1','BoundaryGain/1');
 save_system(h,file,'SaveDirtyReferencedModels','off'); clear cl
 h = load_system(file); cl = onCleanup(@() close_system(h,0));[base,g0] = simunanju.layout.diagramSignature(name); before = wirePoints(name,'HandA');
-assert(simunanju.layout.refineAlignment(name,[],struct())==1,'Default full-layer pass should fix only Near.');
-assert(pinGap([name '/NearA'],[name '/NearB'])==0 && abs(pinGap([name '/FarA'],[name '/FarB']))==15);
+assert(simunanju.layout.refineAlignment(name,[],struct())==2, ...
+    'Default full-layer pass should fix Near and the masked pair.');
+assert(pinGap([name '/NearA'],[name '/NearB'])==0 && abs(pinGap([name '/FarA'],[name '/FarB']))==15 && ...
+    pinGap([name '/MaskedA'],[name '/MaskedB'])==0,'Only the near and masked pairs are in budget.');
 assert(simunanju.layout.refineAlignment(name,[],struct())==0,'No incremental march toward far rows.');
 assert(simunanju.layout.refineAlignment(name,[],struct('RefineMaxShift',20))==1 && ...
     pinGap([name '/FarA'],[name '/FarB'])==0,'Explicit 20-pixel budget should also reach Far.');
 [s1,g1] = simunanju.layout.diagramSignature(name); paths = cellfun(@(b) b{1},base.blocks,'UniformOutput',false);
-assert(isequaln(base,s1) && isequal(sort(paths(any(g0.positions~=g1.positions,2))),{'FarB';'NearB'}));
-untouched = @(segs) segs(~contains(segs,["NearA","FarA"]));
+moved = sort(paths(any(g0.positions~=g1.positions,2)));
+assert(isequaln(base,s1) && isequal(moved,{'FarB';'MaskedB';'NearB'}), ...
+    'Unexpected moved set: %s',strjoin(moved,', '));
+untouched = @(segs) segs(~contains(segs,["NearA","FarA","MaskedA"]));
 assert(isequal(before,wirePoints(name,'HandA')) && isequal(untouched(g0.segments),untouched(g1.segments)), ...
     'A protected route changed during full-layer refinement.');
 end

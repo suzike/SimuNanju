@@ -119,34 +119,54 @@ for i = 1:numel(menus)
     factories = provider();
     assert(iscell(factories) && isscalar(factories) && isa(factories{1}, 'function_handle'));
     container = factories{1}(cbInfo);
-    children = container.childrenFcns;
-    assert(numel(children) == numel(ids));
-    for k = 1:numel(children)
-        assert(isa(children{k}, 'function_handle'));
-        item = children{k}(cbInfo);
+    groups = container.childrenFcns;
+    assert(numel(groups) == 7, 'The menu must stay grouped by task.');
+    items = containers.Map('KeyType','char','ValueType','any');
+    seen = strings(1,0); labels = strings(1,numel(groups));
+    for g = 1:numel(groups)
+        group = groups{g}(cbInfo);
+        assert(strlength(string(group.label)) > 0 && ~isempty(group.childrenFcns), 'Empty submenu.');
+        labels(g) = string(group.label);
+        kids = group.childrenFcns;
+        for k = 1:numel(kids)
+            assert(isa(kids{k}, 'function_handle'));
+            item = kids{k}(cbInfo);
+            id = erase(string(item.tag), 'SimuNanju_');
+            assert(~isKey(items, char(id)), 'Action %s appears in more than one submenu.', id);
+            items(char(id)) = item;
+            seen(end+1) = id; %#ok<AGROW>
+        end
+    end
+    assert(numel(seen) == numel(ids) && all(ismember(ids, seen)), ...
+        'Every registered action must appear exactly once in the menu.');
+    assert(isequal(labels(1), "排布与走线") && strcmp(seen(1), "autoLayout") && ...
+        strcmp(seen(2), "arrangePortBlocks") && strcmp(seen(3), "refineLayout"), ...
+        'The first submenu must start with the fixed first three actions.');
+    for k = 1:numel(ids)
+        item = items(char(ids(k)));
         expectedState='Enabled';
         if ismember(ids(k),["undoLastEdit","redoLastEdit"]),expectedState='Disabled';end
         assert(strcmp(item.tag,"SimuNanju_" + ids(k)) && strcmp(item.state,expectedState), ...
             'Wrong tag or initial action state in %s: %s',menus{i},ids(k));
         if ids(k) == "refineLayout"
-            assert(strcmp(item.label,'精修布局预览（保留排布）'));
+            assert(strcmp(item.label,'精修布局（保留排布）'));
         end
         callback = item.callback;
         assert(isa(callback, 'function_handle') && nargin(callback) == 1);
-        if k == arrangeIndex, arrange = callback; end
     end
+    arrange = items('arrangePortBlocks').callback;
 end
 st = simunanju.undo.ActionStack.of(sys);
 arrange(cbInfo);                     % 编辑回调的子系统，而不是 gcs
 aligned = positions(h);
 assert(st.depth() == 1 && aligned(1,1) == aligned(2,1) && aligned(3,1) == aligned(4,1));
 assert(aligned(1,2) < aligned(2,2) && aligned(3,2) < aligned(4,2));
-undoItem=children{find(ids=="undoLastEdit",1)}(cbInfo);
-redoItem=children{find(ids=="redoLastEdit",1)}(cbInfo);
+undoItem=freshItem(cbInfo,providers.ContextMenu,"undoLastEdit");
+redoItem=freshItem(cbInfo,providers.ContextMenu,"redoLastEdit");
 assert(strcmp(undoItem.state,'Enabled') && contains(undoItem.label,'排列端口块') && strcmp(redoItem.state,'Disabled'));
 undoFn=undoItem.callback; undoFn(cbInfo);
 assert(isequal(positions(h), pos));
-redoItem=children{find(ids=="redoLastEdit",1)}(cbInfo);
+redoItem=freshItem(cbInfo,providers.ContextMenu,"redoLastEdit");
 assert(strcmp(redoItem.state,'Enabled') && contains(redoItem.label,'排列端口块'));
 redoFn=redoItem.callback; redoFn(cbInfo);
 assert(isequal(positions(h), aligned));
@@ -177,6 +197,21 @@ assert(isequal(positions(h), pos));
             otherwise, error('SimuNanjuTest:unexpectedMenu', 'Unexpected menu: %s', tag);
         end
     end
+end
+
+function item = freshItem(cbInfo, provider, id)
+% Rebuild the schema so state/label reflect the current history.
+factories = provider(); container = factories{1}(cbInfo);
+groups = container.childrenFcns; item = [];
+for g = 1:numel(groups)
+    group = groups{g}(cbInfo);
+    kids = group.childrenFcns;
+    for k = 1:numel(kids)
+        it = kids{k}(cbInfo);
+        if strcmp(it.tag, "SimuNanju_" + id), item = it; return; end
+    end
+end
+error('Menu item %s not found.', id);
 end
 
 function p = positions(h)

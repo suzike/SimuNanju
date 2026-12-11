@@ -8,44 +8,44 @@ import io
 import os
 
 ROWS = [
-    ("布局（layout）", [
-        ("自动布局预览（副本）", True),
+    ("排布与走线", [
+        ("自动布局", True),
         ("排列端口块", True),
-        ("精修布局预览（保留排布）", True),
+        ("精修布局（保留排布）", True),
         ("从块拉直线", False),
         ("按目标端口对齐", False),
         ("按源端口对齐", False),
         ("按图标文本匹配块尺寸", False),
     ]),
-    ("信号路由（signalRouting）", [
+    ("信号连接", [
         ("按端口名自动连线", False),
-        ("Goto/From 转真实连线", False),
-        ("向前删除信号", False),
-        ("向后删除信号", False),
         ("跨层添加信号", False),
         ("从上层引入输入信号", False),
         ("向上层引出输出信号", False),
+        ("向前删除信号", False),
+        ("向后删除信号", False),
+        ("Goto/From 转真实连线", False),
     ]),
-    ("接口（interface）", [
-        ("信号/端口前向改名", False),
-        ("移动接口端口", False),
-        ("创建 InMap", False),
-    ]),
-    ("分区（partition）", [
-        ("创建子系统", False),
-        ("打散子系统", False),
-        ("拆分子系统", False),
-        ("向上移动块", False),
-        ("向下移动块", False),
-        ("合并子系统", False),
-    ]),
-    ("总线（bus）", [
+    ("总线", [
         ("创建总线", False),
         ("在所选信号下方拆分总线选择器", False),
         ("按目的地块拆分总线选择器", False),
         ("合并总线选择器", False),
     ]),
-    ("分析（analyze）", [
+    ("子系统与层次", [
+        ("创建子系统", False),
+        ("打散子系统", False),
+        ("拆分子系统", False),
+        ("合并子系统", False),
+        ("向上移动块", False),
+        ("向下移动块", False),
+    ]),
+    ("接口与命名", [
+        ("移动接口端口", False),
+        ("创建 InMap", False),
+        ("信号/端口前向改名", False),
+    ]),
+    ("分析与报告", [
         ("高亮所有来源", False),
         ("跳到使用点", False),
         ("跳到源", False),
@@ -54,7 +54,7 @@ ROWS = [
         ("生成有效关系 PDF", False),
         ("清除高亮", False),
     ]),
-    ("历史与设置", [
+    ("撤销与设置", [
         ("撤销 SimuNanju 编辑", False),
         ("重做 SimuNanju 编辑", False),
         ("布局选项…", False),
@@ -85,9 +85,9 @@ def build():
         '<rect width="100%" height="100%" fill="#f8fafc"/>',
         f'<text x="{PAD}" y="42" font-size="24" font-weight="600" fill="#183047">SimuNanju 菜单结构</text>',
         f'<text x="{PAD}" y="68" font-size="13" fill="#52677a">'
-        '由 simunanju.actions.registry() 的 37 个条目生成；这是结构示意图，不是界面截图。</text>',
+        '由 simunanju.actions.registry() 的 37 个条目按任务分为 7 个子菜单；这是结构示意图，不是界面截图。</text>',
         f'<text x="{PAD}" y="88" font-size="13" fill="#52677a">'
-        '前 3 项顺序固定（自动布局 / 排列端口块 / 精修布局）。</text>',
+        '第一个子菜单的前 3 项顺序固定（自动布局 / 排列端口块 / 精修布局）。</text>',
     ]
     for c, groups in enumerate(cols):
         x = PAD + c * (COLW + PAD)

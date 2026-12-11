@@ -31,8 +31,8 @@ classdef ArrangePortBlocks < simunanju.actions.Action
         function arrangePorts(obj, ctx)
             sys = char(ctx.SystemPath);
             sel = ctx.selectedHandles();
-            ins = portBlocks('Inport');
-            outs = portBlocks('Outport');
+            ins = obj.replayable(sys, portBlocks('Inport'));
+            outs = obj.replayable(sys, portBlocks('Outport'));
             [ins, inPos] = obj.planSide(ins, true);
             [outs, outPos] = obj.planSide(outs, false);
             simunanju.ops.movePortBlocksExact(ctx, [ins; outs], [inPos; outPos]);
@@ -44,6 +44,25 @@ classdef ArrangePortBlocks < simunanju.actions.Action
                 h = h(:);
                 if ~isempty(sel), h = h(ismember(h, sel)); end
             end
+        end
+
+        function h = replayable(~, sys, h)
+            % The exact mover replays the incident line segment by segment, so a
+            % port block whose net is branched (a shared junction) or leaves this
+            % layer cannot be moved without losing geometry. Leave those in place
+            % and arrange the rest, instead of refusing the whole action.
+            keep = false(numel(h), 1);
+            for k = 1:numel(h)
+                try
+                    simunanju.ops.readPortMoveGeometry(sys, h(k));
+                    keep(k) = true;
+                catch
+                end
+            end
+            if any(~keep)
+                fprintf('[SimuNanju] %d 个端口块的连线是分叉或跨层，保持原位。\n', nnz(~keep));
+            end
+            h = h(keep);
         end
 
         function [h, target] = planSide(obj, h, isInput)

@@ -18,11 +18,11 @@ function report = fitPortPitch(scope, opts)
 arguments
     scope
     opts.Clearance (1,1) double {mustBeReal,mustBeFinite,mustBeNonnegative} = 8
-    opts.MaxHeight (1,1) double {mustBeReal,mustBeFinite,mustBePositive} = 160
-    opts.Pitches (1,:) double = 8:2:40
+    opts.MaxHeight (1,1) double {mustBeReal,mustBeFinite,mustBePositive} = 240
+    opts.Pitches (1,:) double = 8:2:60
 end
 
-report = struct('resized',0,'before',0,'after',0);
+report = struct('resized',0,'before',0,'after',0,'blocks',{{}});
 g = simunanju.layout.buildGraph(scope);
 n = numel(g.blocks);
 if n == 0 || isempty(g.edges), return; end
@@ -70,7 +70,12 @@ for v = 1:n
     if ~any(strcmp(type,KINDS)), continue; end
     try
         if strcmp(get_param(g.blocks{v},'Orientation'),'left'), continue; end
-        if strcmp(get_param(g.blocks{v},'Mask'),'on'), continue; end
+        % A masked or library-linked block may be resized like any other
+        % block, but only when nothing lives inside it in this diagram.
+        if strcmp(get_param(g.blocks{v},'Mask'),'on') || ...
+                ~strcmp(get_param(g.blocks{v},'StaticLinkStatus'),'none')
+            if simunanju.layout.hasModelContent(g.blocks{v}), continue; end
+        end
     catch
         continue
     end
@@ -130,6 +135,7 @@ for v = 1:n
         continue
     end
     report.resized = report.resized + 1;
+    report.blocks{end+1,1} = g.blocks{v};
     report.before = report.before + cur;
     report.after = report.after + bestCost;
     pos(v,:) = actual;
@@ -147,3 +153,4 @@ for j = 1:size(pos,1)
     end
 end
 end
+

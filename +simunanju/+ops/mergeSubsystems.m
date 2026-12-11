@@ -119,6 +119,8 @@ if getSimulinkBlockHandle(char(source))>0
     % Already restored.
     return
 end
+preSys=simunanju.ops.orphanLines(sys);
+preRoot=simunanju.ops.orphanLines(bdroot(sys));
 target=findSiblingTarget(source,snap);
 if strlength(target)==0
     error('simunanju:merge:UndoTarget','Cannot locate the merged target subsystem.');
@@ -173,6 +175,8 @@ if isfield(snap,'blockRenames')
         end
     end
 end
+simunanju.ops.removeOrphanLines(sys,preSys);
+simunanju.ops.removeOrphanLines(bdroot(sys),preRoot);
 end
 
 function target=findSiblingTarget(source,snap)

@@ -107,7 +107,7 @@ if ~isfolder(opts.OutputDir),[ok,msg]=mkdir(opts.OutputDir);assert(ok,'simunanju
 [ok,attr]=fileattrib(char(opts.OutputDir));assert(ok,'simunanju:preview:Output','Invalid output directory.');
 dest=fullfile(attr.Name,[n '.slx']); assert(~isfile(dest)&&~bdIsLoaded(n),'simunanju:preview:Collision','Preview name collision.');
 [ok,msg]=movefile(last,dest);assert(ok,'simunanju:preview:Publish','%s',msg);
-r.accepted=true;r.file=dest;r.previewScope=at;r.metrics=q;r.strategy=strategy;r.styleChanged=startStyleChanged;
+r.accepted=true;r.file=dest;r.previewScope=at;r.metrics=q;r.strategy=strategy;r.styleChanged=startStyleChanged;r.sourceChecksum=checksum;
 if styleOnly,r.reason='样式已按请求改变；几何完全相同。';else,r.reason=why;end
 simunanju.layout.repeatReceipt('record',dest,suffix,key,s,g,actualStyle,Simulink.getFileChecksum(dest));
 if opts.OpenPreview,load_system(dest);open_system(at,'window');set_param(at,'ZoomFactor','FitSystem');end

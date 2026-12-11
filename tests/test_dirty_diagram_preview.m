@@ -98,8 +98,9 @@ c = simunanju.previewCurrentDiagram(sub,'OutputDir',rejectDir,'OpenPreview',fals
 assert(~c.accepted && ~c.cancelled && numel(c.trials)==1 && ~isfolder(rejectDir));
 set_param(child,'CopyFcn','error(''test:CopyRan'',''Preview ran a block callback.'')');
 mustFail(@() simunanju.previewCurrentDiagram(sub,'OutputDir',rejectDir,args{:}),'simunanju:preview:ExternalContext');
-Simulink.Mask.create(child);
-mustFail(@() simunanju.previewCurrentDiagram(sub,'OutputDir',rejectDir,args{:}),'simunanju:preview:ProtectedScope');
+% A mask or a library link is no longer a refusal (the instance is an ordinary
+% block in this layer; layout only writes its Position). tests/test_linked_block_layout.m
+% covers that policy end to end.
 set_param(sub,'Permissions','NoReadOrWrite');
 mustFail(@() simunanju.previewCurrentDiagram(sub,'OutputDir',rejectDir,args{:}),'simunanju:preview:ProtectedScope');
 assert(strcmp(get_param(sub,'Permissions'),'NoReadOrWrite') && ~isfolder(rejectDir));

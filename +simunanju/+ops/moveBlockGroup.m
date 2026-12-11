@@ -36,9 +36,16 @@ for k=1:numel(handles)
 end
 boundary=captureBoundary(handles,srcSys,names);
 removePortExternalLines(boundary,srcSys);
+% Programmatic deletion leaves branch segments of a shared net dangling; the
+% editor heals them, delete_block does not. Capture what was already orphaned
+% before this edit, so only the edit's own leftovers are removed.
+preSrc=simunanju.ops.orphanLines(srcSys);
+preDst=simunanju.ops.orphanLines(destSys);
 pos=zeros(numel(handles),4);
 for k=1:numel(handles), pos(k,:)=get_param(handles(k),'Position'); end
 moveCore(handles,srcSys,destSys,names,pos);
+simunanju.ops.removeOrphanLines(srcSys,preSrc);
+simunanju.ops.removeOrphanLines(destSys,preDst);
 report=struct('moved',destSys+"/"+names,'from',srcSys,'to',destSys);
 end
 

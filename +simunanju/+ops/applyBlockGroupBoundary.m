@@ -1,6 +1,10 @@
 function created=applyBlockGroupBoundary(boundary,destSys)
 %APPLYBLOCKGROUPBOUNDARY Reconnect captured group boundary signals at the destination.
 created=cell(0,1);
+% Recreating a boundary can leave a branch segment orphaned; keep what was
+% already orphaned before this edit and remove only the new leftovers.
+preDest=simunanju.ops.orphanLines(destSys);
+preRoot=simunanju.ops.orphanLines(bdroot(destSys));
 try
     for k=1:numel(boundary.in)
         e=boundary.in(k);
@@ -26,6 +30,8 @@ catch ME
     for k=numel(created):-1:1, simunanju.ops.removeCreatedPath(created{k}); end
     rethrow(ME);
 end
+simunanju.ops.removeOrphanLines(destSys,preDest);
+simunanju.ops.removeOrphanLines(bdroot(destSys),preRoot);
 end
 
 function clearDest(path,idx)

@@ -307,6 +307,41 @@ function note = applyCandidate(scope,mode,opt)
 % note describes a graphical normalisation the candidate applied, so the user
 % is told why block icons changed; empty when nothing was mirrored.
 note='';
+if mode=="align-ports"
+    % Keep the arrangement the user already has; only remove the small jogs that
+    % come from a port pitch that does not match the peer rows (a 3-port state
+    % machine 30 px shorter than its destination jogs every one of its wires).
+    % Only the nets attached to a resized block are re-routed, so the rest of the
+    % diagram keeps its geometry.
+    if ~opt.OptimizeBlockHeights, return; end
+    repair = simunanju.layout.fitPortPitch(scope);
+    if repair.resized == 0, return; end
+    rects = zeros(numel(repair.blocks),4);
+    for k = 1:numel(repair.blocks), rects(k,:) = double(get_param(repair.blocks{k},'Position')); end
+    % Growing a block can swallow a foreign wire (the row above the chart). That
+    % wire is re-routed too - only its own geometry changes, and the defect check
+    % below puts it back if the router cannot find a clean path.
+    roots = unique([incidentRoots(scope,repair.blocks); crossingRoots(scope,rects)]);
+    % Simulink's router does not know our block rectangles: a straight run can
+    % clip an intervening block. Keep the old geometry for exactly those nets
+    % (they keep their jog; the rest become straight).
+    snaps = cell(numel(roots),1);
+    for k = 1:numel(roots), snaps{k} = netSnapshot(roots(k)); end
+    for k = 1:numel(roots)
+        try
+            Simulink.BlockDiagram.routeLine(roots(k));
+        catch
+        end
+    end
+    BP = blockMatrix(scope);
+    for k = 1:numel(roots)
+        if simunanju.layout.treeDefects(roots(k), BP) > 0
+            restoreNet(snaps{k});
+        end
+    end
+    note = sprintf('已按端口间距调整 %d 个块高，只重走相关网络', repair.resized);
+    return
+end
 if mode=="refine-routing"
     simunanju.layout.straightenDetours(scope); return
 end
@@ -324,7 +359,7 @@ if mode == "lane-refine" || mode == "deconflict"
     simunanju.layout.refineLanes(scope,mode=="deconflict"); return
 end
 g = []; routeInfo = [];
-if mode ~= "route-only"
+if ~ismember(mode,["route-only","align-ports"])
     % A block drawn with Orientation='left' has its inputs on the right; two
     % right-facing ports cannot be joined without a loop at any x ordering, so
     % mirror it before the column layout. Graphical only: port numbers,
@@ -461,4 +496,79 @@ function cleanScratch(trial,folder)
 files = {trial,fullfile(folder,'winner.slx')};
 for k=1:numel(files), if isfile(files{k}), delete(files{k}); end, end
 if isfolder(folder), [ok,msg]=rmdir(folder,'s'); if ~ok, warning('simunanju:preview:Cleanup','%s',msg); end, end
+end
+
+function roots = incidentRoots(~, paths)
+% Root line of every net attached to the given blocks.
+roots = zeros(0,1);
+for k = 1:numel(paths)
+    try
+        ph = get_param(paths{k},'PortHandles');
+    catch
+        continue
+    end
+    hs = [ph.Inport(:); ph.Outport(:)];
+    for q = 1:numel(hs)
+        if hs(q) <= 0, continue; end
+        l = get_param(hs(q),'Line');
+        if l <= 0, continue; end
+        r = l;
+        while get_param(r,'LineParent') ~= -1, r = get_param(r,'LineParent'); end
+        roots(end+1,1) = r; %#ok<AGROW>
+    end
+end
+roots = unique(roots);
+end
+
+function snap = netSnapshot(root)
+snap = struct('h',{},'pts',{});
+stack = root;
+while ~isempty(stack)
+    h = stack(1); stack(1) = [];
+    snap(end+1) = struct('h',h,'pts',double(get_param(h,'Points'))); %#ok<AGROW>
+    ch = get_param(h,'LineChildren'); ch = ch(ch > 0);
+    stack = [stack; ch(:)]; %#ok<AGROW>
+end
+end
+
+function restoreNet(snap)
+for k = 1:numel(snap)
+    if snap(k).h > 0 && ishandle(snap(k).h)
+        try, set_param(snap(k).h,'Points',snap(k).pts); catch, end
+    end
+end
+end
+
+function BP = blockMatrix(scope)
+bs = find_system(scope,'SearchDepth',1,'Type','block','Parent',scope);
+if isempty(bs), BP = zeros(0,4); return; end
+P = get_param(bs,'Position');
+if iscell(P), BP = cell2mat(P); else, BP = reshape(double(P),numel(bs),4); end
+end
+
+function roots = crossingRoots(scope, rects)
+% Root nets with a segment inside any of the given rectangles.
+roots = zeros(0,1);
+ls = find_system(scope,'FindAll','on','Type','line');
+for k = 1:numel(ls)
+    P = get_param(ls(k),'Points');
+    if size(P,1) < 2, continue; end
+    hit = false;
+    for q = 1:size(P,1)-1
+        sx = [min(P(q,1),P(q+1,1)) max(P(q,1),P(q+1,1))];
+        sy = [min(P(q,2),P(q+1,2)) max(P(q,2),P(q+1,2))];
+        for r = 1:size(rects,1)
+            if sx(1) < rects(r,3) && rects(r,1) < sx(2) && sy(1) < rects(r,4) && rects(r,2) < sy(2)
+                hit = true; break
+            end
+        end
+        if hit, break; end
+    end
+    if hit
+        rt = ls(k);
+        while get_param(rt,'LineParent') ~= -1, rt = get_param(rt,'LineParent'); end
+        roots(end+1,1) = rt; %#ok<AGROW>
+    end
+end
+roots = unique(roots);
 end

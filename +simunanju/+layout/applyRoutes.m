@@ -78,12 +78,12 @@ for r = 1:numel(roots)
     report.nets = report.nets + 1;
     snap = snapshot(h);
     try
-        assignTree(h, ks, info.routes(ks), leaf(ks));
+        simunanju.layout.assignTree(h, ks, info.routes(ks), leaf(ks));
         % Absolute check, not a comparison against the auto-router: the caller
         % may have skipped routing this tree, so "before" would be the pre-move
         % geometry and the comparison meaningless. A route that hits a block or
         % leaves a diagonal is rolled back and the caller re-routes the tree.
-        if treeDefects(h, BP) > 0
+        if simunanju.layout.treeDefects(h, BP) > 0
             restore(snap);
             report.rollbackRoots(end+1,1) = h;
             report.skipped = report.skipped + 1;
@@ -96,105 +96,6 @@ for r = 1:numel(roots)
         report.skipped = report.skipped + 1;
     end
 end
-end
-
-function n = treeDefects(root, BP)
-% through-block hits + diagonal segments over one line tree
-n = 0;
-stack = root;
-while ~isempty(stack)
-    h = stack(1); stack(1) = [];
-    Q = get_param(h,'Points');
-    if size(Q,1) >= 2
-        d = diff(Q,1,1);
-        n = n + nnz(all(abs(d) > 0.5, 2));
-        if ~isempty(BP)
-            for b = 1:size(BP,1)
-                lo = BP(b,1:2)+0.5; hi = BP(b,3:4)-0.5;
-                if any(lo >= hi), continue; end
-                for s = 1:size(d,1)
-                    if d(s,1) == 0 || d(s,2) == 0
-                        l = min(Q(s,:),Q(s+1,:)); u = max(Q(s,:),Q(s+1,:));
-                        if all(u > lo & l < hi), n = n + 1; end
-                    else
-                        t1 = (lo-Q(s,:))./d(s,:); t2 = (hi-Q(s,:))./d(s,:);
-                        en = max(0,max(min(t1,t2))); lv = min(1,min(max(t1,t2)));
-                        if en < lv, n = n + 1; end
-                    end
-                end
-            end
-        end
-    end
-    ch = get_param(h,'LineChildren'); ch = ch(ch > 0);
-    stack = [stack; ch(:)]; %#ok<AGROW>
-end
-end
-
-function assignTree(h, ks, routes, leafLocal)
-% routes{j} belongs to edge ks(j); leafLocal(j) is its leaf line handle.
-% Trunk = longest common prefix of the subtree's routes, extended along the
-% divergence channel so every child branch point lies on this handle.
-P = routes{1};
-for j = 2:numel(ks)
-    P = commonPrefix(P, routes{j});
-end
-if size(P,1) < 2, return; end
-xc = P(end,1);
-ys = P(end,2);
-for j = 1:numel(ks)
-    Q = routes{j};
-    if size(Q,1) > size(P,1)
-        ys = [ys; Q(size(P,1)+1,2)]; %#ok<AGROW>
-    end
-end
-yLo = min(ys); yHi = max(ys);
-trunk = P;
-if abs(yLo - P(end,2)) > 1e-9, trunk = [trunk; xc, yLo]; end %#ok<AGROW>
-if abs(yHi - yLo) > 1e-9, trunk = [trunk; xc, yHi]; end %#ok<AGROW>
-set_param(h,'Points',trunk);
-
-children = get_param(h,'LineChildren');
-children = children(children > 0);
-if isempty(children), return; end
-sub = subtreeLeaves(children);
-for c = 1:numel(children)
-    ch = children(c);
-    sel = ismember(leafLocal, sub{c});
-    if ~any(sel), continue; end
-    % A child must start ON this handle's polyline, not back at the source
-    % port: trim each route to its first point after the shared prefix.
-    idx = find(sel);
-    trimmed = cell(numel(idx),1);
-    for j = 1:numel(idx)
-        Q = routes{idx(j)};
-        np = size(commonPrefix(trunk, Q),1);
-        trimmed{j} = Q(np:end,:);
-    end
-    assignTree(ch, ks(idx), trimmed, leafLocal(idx));
-end
-end
-
-function sub = subtreeLeaves(children)
-sub = cell(numel(children),1);
-for c = 1:numel(children)
-    acc = children(c); stack = children(c);
-    while ~isempty(stack)
-        h = stack(1); stack(1) = [];
-        ch = get_param(h,'LineChildren'); ch = ch(ch > 0);
-        acc = [acc; ch(:)]; %#ok<AGROW>
-        stack = [stack; ch(:)]; %#ok<AGROW>
-    end
-    sub{c} = acc;
-end
-end
-
-function P = commonPrefix(A, B)
-n = min(size(A,1), size(B,1));
-k = 0;
-for i = 1:n
-    if all(abs(A(i,:) - B(i,:)) < 1e-6), k = i; else, break; end
-end
-P = A(1:max(k,1),:);
 end
 
 function snap = snapshot(root)

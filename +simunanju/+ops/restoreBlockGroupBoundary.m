@@ -1,5 +1,7 @@
 function restoreBlockGroupBoundary(boundary,srcSys)
 %RESTOREBLOCKGROUPBOUNDARY Recreate the original boundary lines inside srcSys.
+preSrc=simunanju.ops.orphanLines(srcSys);
+preParent=simunanju.ops.orphanLines(bdroot(srcSys));
 for k=1:numel(boundary.in)
     e=boundary.in(k);
     clearDest(string(srcSys)+"/"+e.name,e.idx);
@@ -33,6 +35,8 @@ if isfield(boundary,'portOut')&&~isempty(boundary.portOut)
         setLine(lh,e.pts,e.lineName);
     end
 end
+simunanju.ops.removeOrphanLines(srcSys,preSrc);
+simunanju.ops.removeOrphanLines(bdroot(srcSys),preParent);
 end
 
 function clearDest(path,idx)

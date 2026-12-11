@@ -1,9 +1,10 @@
-function ok = run_gate(outDir)
+function ok = run_gate(outDir, part)
 %RUN_GATE One entry point for CI: benchmark against the frozen baseline, then
 %the regression suite. Exits non-zero when either fails.
 %
-%   ok = run_gate()          % results in a fresh temp folder
+%   ok = run_gate()                   % results in a fresh temp folder
 %   ok = run_gate(outDir)
+%   ok = run_gate(outDir,"benchmark") % quality half only (used before a release)
 %
 % The benchmark half enforces, on R2023b:
 %   - every model still has zero block overlaps, zero through-block lines and
@@ -18,6 +19,7 @@ function ok = run_gate(outDir)
 
 arguments
     outDir (1,1) string = string(fullfile(tempdir,['snj_gate_' char(datetime('now','Format','HHmmss'))]))
+    part (1,1) string {mustBeMember(part,["all","benchmark"])} = "all"
     % Kept as a name-value-free signature so CI can call run_gate() directly.
 end
 root = fileparts(fileparts(mfilename('fullpath')));
@@ -64,14 +66,16 @@ for k = 1:numel(baseline.models)
     fprintf('gate pass %-45s defect %.2fx (baseline %.2fx)\n', want.model, gotRatio, want.defectCostRatio);
 end
 
-fprintf('\n=== regression suite ===\n');
-res = run_regressions(fullfile(outDir,'regressions'));
-bad = res(~[res.ok]);
-if ~isempty(bad)
-    for k = 1:numel(bad)
-        fprintf('GATE FAIL regression %s: %s\n', bad(k).test, bad(k).message);
+if part == "all"
+    fprintf('\n=== regression suite ===\n');
+    res = run_regressions(fullfile(outDir,'regressions'));
+    bad = res(~[res.ok]);
+    if ~isempty(bad)
+        for k = 1:numel(bad)
+            fprintf('GATE FAIL regression %s: %s\n', bad(k).test, bad(k).message);
+        end
+        ok = false;
     end
-    ok = false;
 end
 
 if ok

@@ -1,52 +1,52 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1180" height="760" viewBox="0 0 1180 760" font-family="Segoe UI, Microsoft YaHei, sans-serif">
 <rect width="100%" height="100%" fill="#f8fafc"/>
 <text x="22" y="42" font-size="24" font-weight="600" fill="#183047">SimuNanju 菜单结构</text>
-<text x="22" y="68" font-size="13" fill="#52677a">由 simunanju.actions.registry() 的 37 个条目生成；这是结构示意图，不是界面截图。</text>
-<text x="22" y="88" font-size="13" fill="#52677a">前 3 项顺序固定（自动布局 / 排列端口块 / 精修布局）。</text>
+<text x="22" y="68" font-size="13" fill="#52677a">由 simunanju.actions.registry() 的 37 个条目按任务分为 7 个子菜单；这是结构示意图，不是界面截图。</text>
+<text x="22" y="88" font-size="13" fill="#52677a">第一个子菜单的前 3 项顺序固定（自动布局 / 排列端口块 / 精修布局）。</text>
 <rect x="22.0" y="108" width="557.0" height="187" rx="8" fill="#ffffff" stroke="#c9d6de"/>
-<text x="36.0" y="132" font-size="14" font-weight="600" fill="#1f6feb">布局（layout）</text>
-<text x="38.0" y="153" font-size="13" fill="#b45309">▍ 自动布局预览（副本）</text>
+<text x="36.0" y="132" font-size="14" font-weight="600" fill="#1f6feb">排布与走线</text>
+<text x="38.0" y="153" font-size="13" fill="#b45309">▍ 自动布局</text>
 <text x="38.0" y="174" font-size="13" fill="#b45309">▍ 排列端口块</text>
-<text x="38.0" y="195" font-size="13" fill="#b45309">▍ 精修布局预览（保留排布）</text>
+<text x="38.0" y="195" font-size="13" fill="#b45309">▍ 精修布局（保留排布）</text>
 <text x="38.0" y="216" font-size="13" fill="#183047">· 从块拉直线</text>
 <text x="38.0" y="237" font-size="13" fill="#183047">· 按目标端口对齐</text>
 <text x="38.0" y="258" font-size="13" fill="#183047">· 按源端口对齐</text>
 <text x="38.0" y="279" font-size="13" fill="#183047">· 按图标文本匹配块尺寸</text>
-<rect x="22.0" y="303" width="557.0" height="103" rx="8" fill="#ffffff" stroke="#c9d6de"/>
-<text x="36.0" y="327" font-size="14" font-weight="600" fill="#1f6feb">接口（interface）</text>
-<text x="38.0" y="348" font-size="13" fill="#183047">· 信号/端口前向改名</text>
-<text x="38.0" y="369" font-size="13" fill="#183047">· 移动接口端口</text>
-<text x="38.0" y="390" font-size="13" fill="#183047">· 创建 InMap</text>
-<rect x="22.0" y="414" width="557.0" height="124" rx="8" fill="#ffffff" stroke="#c9d6de"/>
-<text x="36.0" y="438" font-size="14" font-weight="600" fill="#1f6feb">总线（bus）</text>
-<text x="38.0" y="459" font-size="13" fill="#183047">· 创建总线</text>
-<text x="38.0" y="480" font-size="13" fill="#183047">· 在所选信号下方拆分总线选择器</text>
-<text x="38.0" y="501" font-size="13" fill="#183047">· 按目的地块拆分总线选择器</text>
-<text x="38.0" y="522" font-size="13" fill="#183047">· 合并总线选择器</text>
+<rect x="22.0" y="303" width="557.0" height="124" rx="8" fill="#ffffff" stroke="#c9d6de"/>
+<text x="36.0" y="327" font-size="14" font-weight="600" fill="#1f6feb">总线</text>
+<text x="38.0" y="348" font-size="13" fill="#183047">· 创建总线</text>
+<text x="38.0" y="369" font-size="13" fill="#183047">· 在所选信号下方拆分总线选择器</text>
+<text x="38.0" y="390" font-size="13" fill="#183047">· 按目的地块拆分总线选择器</text>
+<text x="38.0" y="411" font-size="13" fill="#183047">· 合并总线选择器</text>
+<rect x="22.0" y="435" width="557.0" height="103" rx="8" fill="#ffffff" stroke="#c9d6de"/>
+<text x="36.0" y="459" font-size="14" font-weight="600" fill="#1f6feb">接口与命名</text>
+<text x="38.0" y="480" font-size="13" fill="#183047">· 移动接口端口</text>
+<text x="38.0" y="501" font-size="13" fill="#183047">· 创建 InMap</text>
+<text x="38.0" y="522" font-size="13" fill="#183047">· 信号/端口前向改名</text>
 <rect x="22.0" y="546" width="557.0" height="103" rx="8" fill="#ffffff" stroke="#c9d6de"/>
-<text x="36.0" y="570" font-size="14" font-weight="600" fill="#1f6feb">历史与设置</text>
+<text x="36.0" y="570" font-size="14" font-weight="600" fill="#1f6feb">撤销与设置</text>
 <text x="38.0" y="591" font-size="13" fill="#183047">· 撤销 SimuNanju 编辑</text>
 <text x="38.0" y="612" font-size="13" fill="#183047">· 重做 SimuNanju 编辑</text>
 <text x="38.0" y="633" font-size="13" fill="#183047">· 布局选项…</text>
 <rect x="601.0" y="108" width="557.0" height="187" rx="8" fill="#ffffff" stroke="#c9d6de"/>
-<text x="615.0" y="132" font-size="14" font-weight="600" fill="#1f6feb">信号路由（signalRouting）</text>
+<text x="615.0" y="132" font-size="14" font-weight="600" fill="#1f6feb">信号连接</text>
 <text x="617.0" y="153" font-size="13" fill="#183047">· 按端口名自动连线</text>
-<text x="617.0" y="174" font-size="13" fill="#183047">· Goto/From 转真实连线</text>
-<text x="617.0" y="195" font-size="13" fill="#183047">· 向前删除信号</text>
-<text x="617.0" y="216" font-size="13" fill="#183047">· 向后删除信号</text>
-<text x="617.0" y="237" font-size="13" fill="#183047">· 跨层添加信号</text>
-<text x="617.0" y="258" font-size="13" fill="#183047">· 从上层引入输入信号</text>
-<text x="617.0" y="279" font-size="13" fill="#183047">· 向上层引出输出信号</text>
+<text x="617.0" y="174" font-size="13" fill="#183047">· 跨层添加信号</text>
+<text x="617.0" y="195" font-size="13" fill="#183047">· 从上层引入输入信号</text>
+<text x="617.0" y="216" font-size="13" fill="#183047">· 向上层引出输出信号</text>
+<text x="617.0" y="237" font-size="13" fill="#183047">· 向前删除信号</text>
+<text x="617.0" y="258" font-size="13" fill="#183047">· 向后删除信号</text>
+<text x="617.0" y="279" font-size="13" fill="#183047">· Goto/From 转真实连线</text>
 <rect x="601.0" y="303" width="557.0" height="166" rx="8" fill="#ffffff" stroke="#c9d6de"/>
-<text x="615.0" y="327" font-size="14" font-weight="600" fill="#1f6feb">分区（partition）</text>
+<text x="615.0" y="327" font-size="14" font-weight="600" fill="#1f6feb">子系统与层次</text>
 <text x="617.0" y="348" font-size="13" fill="#183047">· 创建子系统</text>
 <text x="617.0" y="369" font-size="13" fill="#183047">· 打散子系统</text>
 <text x="617.0" y="390" font-size="13" fill="#183047">· 拆分子系统</text>
-<text x="617.0" y="411" font-size="13" fill="#183047">· 向上移动块</text>
-<text x="617.0" y="432" font-size="13" fill="#183047">· 向下移动块</text>
-<text x="617.0" y="453" font-size="13" fill="#183047">· 合并子系统</text>
+<text x="617.0" y="411" font-size="13" fill="#183047">· 合并子系统</text>
+<text x="617.0" y="432" font-size="13" fill="#183047">· 向上移动块</text>
+<text x="617.0" y="453" font-size="13" fill="#183047">· 向下移动块</text>
 <rect x="601.0" y="477" width="557.0" height="187" rx="8" fill="#ffffff" stroke="#c9d6de"/>
-<text x="615.0" y="501" font-size="14" font-weight="600" fill="#1f6feb">分析（analyze）</text>
+<text x="615.0" y="501" font-size="14" font-weight="600" fill="#1f6feb">分析与报告</text>
 <text x="617.0" y="522" font-size="13" fill="#183047">· 高亮所有来源</text>
 <text x="617.0" y="543" font-size="13" fill="#183047">· 跳到使用点</text>
 <text x="617.0" y="564" font-size="13" fill="#183047">· 跳到源</text>

@@ -42,6 +42,9 @@ cleanup = onCleanup(@() rmdir(work,'s')); % Only this call's private directory.
 [r,offset,residual,exact] = compareCopy(scope,root,before,work,args);
 assertUnchanged(scope,root,before);
 r.kind = 'diagram-only'; r.sourceScope = scope; r.sourceFile = before.file; r.sourceDirty = before.dirty;
+% Record what the live diagram meant, so a later in-place write can refuse a
+% diagram that changed between the preview and the click.
+r.liveSignature = simunanju.layout.diagramSignature(scope);
 r.cloneBlockOffset = offset; r.cloneMaxResidual = residual; r.cloneGeometryExact = exact;
 r.linkedPID = before.semantic.linkedPID; % verified, unevaluated instance parameters
 r.liveBaseline = liveBaseline; r.liveGateReason = '';
@@ -198,25 +201,55 @@ end
 function checkContents(scope)
 % Copying a subsystem also copies its descendants. Do not trigger a source
 % PreCopyFcn or replay user code on save/load/close of a supposedly isolated copy.
+%
+% A library link, a mask or a model reference is NOT a reason to refuse the
+% diagram: in this layer the instance is an ordinary block, layout only writes
+% its Position, and neither the library definition nor the block's contents are
+% touched. What is still refused: content that cannot be copied without running
+% user code, and protected/variant/referenced subsystem content.
 search = contentSearch();
 b = find_system(scope,search{:},'FindAll','on','Type','block'); b(b==get_param(scope,'Handle')) = [];
 callbacks = {'PreCopyFcn','CopyFcn','ClipboardFcn','LoadFcn','PreSaveFcn','PostSaveFcn','MoveFcn', ...
     'NameChangeFcn','OpenFcn','CloseFcn','ParentCloseFcn','ModelCloseFcn','DeleteFcn','DestroyFcn'};
 if ~isempty(b)
-    opaque = ~strcmp(get_param(b,'StaticLinkStatus'),'none') | ~strcmp(get_param(b,'Mask'),'off');
-    for block = reshape(b(opaque),1,[]), checkOpaqueBlock(block,callbacks); end
-    b = b(~opaque);
-end
-if ~isempty(b)
     types = get_param(b,'BlockType'); subs = b(strcmp(types,'SubSystem'));
-    assert(~any(strcmp(types,'ModelReference')) && (isempty(subs) || ...
+    ref = getParamCell(b,'ReferenceBlock');
+    linked = ~cellfun(@isempty, ref);
+    % A library-linked instance has no content in this model; only real
+    % in-model subsystems are screened for protection/variants.
+    subs = subs(~ismember(subs, b(linked)));
+    assert(isempty(subs) || ...
         (all(strcmp(get_param(subs,'Permissions'),'ReadWrite')) && all(strcmp(get_param(subs,'ReferencedSubsystem'),'')) && ...
-         all(strcmpi(get_param(subs,'SFBlockType'),'NONE')) && all(strcmp(get_param(subs,'Variant'),'off')))), ...
-        'simunanju:preview:ProtectedScope','含受保护、变体或引用内容；请改选不含这些块的普通子系统。');
-    noCallbacks(b,callbacks);
+         all(strcmpi(get_param(subs,'SFBlockType'),'NONE')) && all(strcmp(get_param(subs,'Variant'),'off'))), ...
+        'simunanju:preview:ProtectedScope','含受保护、变体或引用内容的子系统；请改选不含这些块的普通图层。');
+    noCallbacks(b(~linked),callbacks);
+    % A callback inherited from the library definition is part of the library,
+    % not code added to this model: compare with the reference instead of
+    % refusing it. Only an instance-specific override is refused.
+    for k = reshape(find(linked),1,[])
+        compareCallbacks(b(k),ref{k},callbacks);
+    end
 end
 notes = find_system(scope,search{:},'FindAll','on','Type','annotation');
 if ~isempty(notes), noCallbacks(notes,{'LoadFcn','DeleteFcn'}); end
+end
+
+function v = getParamCell(handles, key)
+% get_param returns a char row for one handle; keep the cell shape stable.
+v = get_param(handles, key);
+if ischar(v), v = repmat({v}, numel(handles), 1); end
+v = v(:);
+end
+
+function compareCallbacks(block, ref, callbacks)
+refH = getSimulinkBlockHandle(char(ref));
+for q = 1:numel(callbacks)
+    own = get_param(block,callbacks{q});
+    if refH > 0, inherited = get_param(refH,callbacks{q}); else, inherited = ''; end
+    assert(isequal(own,inherited),'simunanju:preview:ExternalContext', ...
+        '库链接块 %s 的 %s 与库定义不同；请改选不含该实例的图层。', ...
+        getfullname(block),callbacks{q});
+end
 end
 
 function args = contentSearch()
@@ -226,38 +259,6 @@ end
 
 function ref = pidReference()
 ref = 'slpidlib/PID Controller';
-end
-
-function checkOpaqueBlock(block,callbacks)
-% Allow unmodified instances of shipped, locked MathWorks libraries as opaque
-% leaves. The instance must resolve, the library must be clean/locked, and all
-% callback/mask-initialization fields must equal the reference definition.
-ref = "";
-try
-    ref = string(get_param(block,'ReferenceBlock'));
-catch
-end
-assert(strlength(ref)>0 && strcmp(get_param(block,'StaticLinkStatus'),'resolved') && ...
-    strcmp(get_param(block,'LinkStatus'),'resolved'), ...
-    'simunanju:preview:ProtectedScope', ...
-    '不支持未解析或已断开的掩码/链接块 %s；请改选不含它的普通子系统。',getfullname(block));
-refH = getSimulinkBlockHandle(char(ref));
-assert(refH>0 && strcmp(get_param(refH,'BlockType'),'SubSystem'), ...
-    'simunanju:preview:ProtectedScope','无法解析链接目标 %s。',ref);
-root = bdroot(char(ref));
-fileName = string(get_param(root,'FileName'));
-shipped = strcmp(root,'simulink') || startsWith(fileName,string(matlabroot));
-assert(shipped && strcmp(get_param(root,'BlockDiagramType'),'library') && ...
-    strcmp(get_param(root,'Lock'),'on') && strcmp(get_param(root,'Dirty'),'off'), ...
-    'simunanju:preview:ProtectedScope', ...
-    '链接块 %s 指向非原厂、非锁定或已修改的库；请改选普通图层。',getfullname(block));
-keys = [callbacks,{'MaskType','MaskInitialization','MaskDisplay','MaskNames','MaskCallbacks'}];
-for k = 1:numel(keys)
-    assert(isequal(get_param(block,keys{k}),get_param(refH,keys{k})), ...
-        'simunanju:preview:ExternalContext', ...
-        '链接块 %s 的 %s 与库定义不同；请改选不含该实例的图层。', ...
-        getfullname(block),keys{k});
-end
 end
 
 function noCallbacks(handles,keys)
