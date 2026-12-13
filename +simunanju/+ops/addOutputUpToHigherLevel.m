@@ -24,10 +24,11 @@ base=sanitize(string(opts.Name));
 [inner,target,result]=createOutputPath(S,level,base,opts.SourceBlock);
 report.level=string(level); report.name=base;
 report.blocks=[inner;target;result.blocks]; report.lines=result.lines;
+box=simunanju.ops.StateBox({result,inner,target});
 try
     ctx.push("向上层引出输出信号", ...
-        @() undoAll(result,inner,target), ...
-        @() redoAdd(S,level,base,opts.SourceBlock));
+        @() undoAll(box.Value{:}), ...
+        @() redoAdd(box,S,level,base,opts.SourceBlock));
 catch ME
     undoAll(result,inner,target); rethrow(ME);
 end
@@ -37,57 +38,41 @@ function [inner,target,result]=createOutputPath(S,level,base,sourceBlock)
 outName=uniquePortName(S,base);
 add_block('built-in/Outport',char(string(S)+"/"+outName),'Position',outportPosition(S));
 inner=string(S)+"/"+outName;
-p=str2double(get_param(char(inner),'Port'));
-if ~isempty(sourceBlock)
-    srcH=sourceBlock;
-    if ~isnumeric(srcH), srcH=getSimulinkBlockHandle(char(srcH)); end
-    if srcH>0&&strcmp(get_param(srcH,'Parent'),S)
-        ph=get_param(srcH,'PortHandles');
-        for q=1:numel(ph.Outport)
-            if get_param(ph.Outport(q),'Line')<=0
-                try
-                    add_line(S,char(relSpec(string(getfullname(srcH)),q,S)), ...
-                        char(outName+"/1"),'autorouting','on');
-                catch
-                end
-                break
-            end
-        end
-    end
-end
-tName=uniquePortName(level,base);
-add_block('built-in/Outport',char(level+"/"+tName),'Position',outportPosition(level));
-target=string(level)+"/"+tName;
+localLine=[]; target="";
 try
-    result=simunanju.ops.connectAcrossHierarchy(S,p,target,1, ...
-        struct('PortName',base));
+    p=str2double(get_param(char(inner),'Port'));
+    if ~isempty(sourceBlock)
+        srcH=sourceBlock;
+        if ~isnumeric(srcH),srcH=getSimulinkBlockHandle(char(srcH));end
+        assert(ishandle(srcH) && strcmp(get_param(srcH,'Parent'),S), ...
+            'simunanju:higher:Source','The selected source is no longer in this diagram.');
+        ph=get_param(srcH,'PortHandles');
+        q=find(arrayfun(@(pin)get_param(pin,'Line')<=0,ph.Outport),1);
+        assert(~isempty(q),'simunanju:higher:Source','The source has no free output.');
+        sink=get_param(char(inner),'PortHandles');
+        localLine=add_line(S,ph.Outport(q),sink.Inport(1),'autorouting','on');
+    end
+    tName=uniquePortName(level,base);
+    add_block('built-in/Outport',char(level+"/"+tName),'Position',outportPosition(level));
+    target=string(level)+"/"+tName;
+    result=simunanju.ops.connectAcrossHierarchy(S,p,target,1,struct('PortName',base));
+    % The hierarchy helper starts outside S; its undo must include the feed inside S.
+    result.lines=[localLine;result.lines];
 catch ME
-    try
-        delete_block(char(inner));
-    catch
-    end
-    try
-        delete_block(char(target));
-    catch
-    end
+    undoAll(struct('lines',localLine),inner,target);
     rethrow(ME);
 end
 end
 
 function undoAll(result,inner,target)
 simunanju.ops.removeCreatedPath(result);
-try
-    if getSimulinkBlockHandle(char(inner))>0, delete_block(char(inner)); end
-catch
-end
-try
-    if getSimulinkBlockHandle(char(target))>0, delete_block(char(target)); end
-catch
-end
+if strlength(target)>0 && getSimulinkBlockHandle(char(target))>0,delete_block(char(target));end
+if getSimulinkBlockHandle(char(inner))>0,delete_block(char(inner));end
 end
 
-function redoAdd(S,level,base,sourceBlock)
-createOutputPath(S,level,base,sourceBlock);
+function redoAdd(box,S,level,base,sourceBlock)
+[inner,target,result]=createOutputPath(S,level,base,sourceBlock);
+box.Value={result,inner,target};
 end
 
 function level=chooseLevel(S,requested)
@@ -134,12 +119,6 @@ for k=1:numel(blocks)
     maxX=max(maxX,p(3)); minY=min(minY,p(2));
 end
 pos=[maxX+80 minY maxX+110 minY+14];
-end
-
-function s=relSpec(blockPath,idx,sys)
-b=string(blockPath); prefix=string(sys)+"/";
-if startsWith(b,prefix), b=extractAfter(b,strlength(prefix)); end
-s=b+"/"+string(idx);
 end
 
 function s=sanitize(s)

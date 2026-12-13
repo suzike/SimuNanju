@@ -6,7 +6,6 @@ arguments
     start
     opts.MaxNodes (1,1) double = 5000
 end
-model=bdroot(getfullname(start(1)));
 blocks={}; lines=[]; seen=containers.Map('KeyType','double','ValueType','logical');
 queue=double(start(:));
 while ~isempty(queue) && numel(blocks)<opts.MaxNodes
@@ -14,7 +13,7 @@ while ~isempty(queue) && numel(blocks)<opts.MaxNodes
     if isKey(seen,h), continue; end
     seen(h)=true; path=getfullname(h); blocks{end+1,1}=path; %#ok<AGROW>
     if strcmp(get_param(h,'BlockType'),'Goto')
-        tags=fromBlocks(model,get_param(h,'GotoTag'));
+        tags=simunanju.analysis.tagPeers(h);
         for k=1:numel(tags), if ~isKey(seen,tags(k)), queue(end+1)=tags(k); end, end %#ok<AGROW>
     end
     ph=get_param(h,'PortHandles');
@@ -49,13 +48,5 @@ while ~isempty(queue) && numel(blocks)<opts.MaxNodes
             end
         end
     end
-end
-end
-
-function hs=fromBlocks(model,tag)
-hs=zeros(0,1);
-fs=find_system(model,'FollowLinks','on','LookUnderMasks','all','BlockType','From');
-for k=1:numel(fs)
-    if strcmp(get_param(fs{k},'GotoTag'),tag), hs(end+1,1)=get_param(fs{k},'Handle'); end %#ok<AGROW>
 end
 end

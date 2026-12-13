@@ -51,11 +51,12 @@ for k=1:numel(blocks)
         root=get_param(p,'Line'); while get_param(root,'LineParent')~=-1, root=get_param(root,'LineParent'); end
         label=string(get_param(root,'Name'));
     end
-    peer="";
-    if isscalar(peerPort)&&peerPort>0
-        pb=get_param(peerPort,'Parent');
-        if startsWith(pb,[scope '/']), peer=string(pb(numel(scope)+2:end)); end
+    peers=strings(0,1);
+    for pin=reshape(peerPort(peerPort>0),1,[])
+        pb=get_param(pin,'Parent');
+        if startsWith(pb,[scope '/']), peers(end+1,1)=string(pb(numel(scope)+2:end));end %#ok<AGROW>
     end
+    peer=strjoin(unique(peers,'stable'),', ');
     rows(end+1,:)={dir,get_param(blocks{k},'Name'),char(label),char(peer)}; %#ok<AGROW>
 end
 end

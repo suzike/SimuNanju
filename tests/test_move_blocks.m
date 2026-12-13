@@ -92,6 +92,10 @@ ctx6.undoStack().undo();
 assert(getSimulinkBlockHandle([mdl '/S/Iin'])>0,'Mixed undo: Inport not restored.');
 assert(getSimulinkBlockHandle([mdl '/S/A'])>0,'Mixed undo: Gain not restored.');
 assert(connected([mdl '/S/A'],'in'),'Mixed undo: Iin -> A not restored.');
+ctx6.undoStack().redo();
+assert(getSimulinkBlockHandle([mdl '/Iin'])>0 && connected([mdl '/A'],'in'),'Mixed redo lost Iin -> A.');
+ctx6.undoStack().undo();
+assert(connected([mdl '/S/A'],'in') && connected([mdl '/Iext'],'out'),'Second mixed undo lost an endpoint.');
 clear simunanju.actions.registry
 ids=arrayfun(@(a) string(a.id()),simunanju.actions.registry());
 assert(all(ismember(["moveBlocksUp","moveBlocksDown","splitSubsystem"],ids)), ...

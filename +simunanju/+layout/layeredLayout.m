@@ -17,7 +17,8 @@ function [xy, info] = layeredLayout(n, sz, edges, opts)
 %
 %   跨越多层的边会插入 dummy 节点参与排序与坐标分配，因此长边不再对
 %   交叉最小化不可见。层内排序用坐标感知重心 + 最优保留 + 相邻交换。
-%   info.crossings 统计展开图上相邻层前向边的序交叉。
+%   info.crossings 只统计已展开的相邻层前向边序交叉。info.routes 按输入边原序
+%   返回；自环、回边和超出 MaxDummies 总预算时的长边留空，交给图形路由器。
 
 arguments
     n (1,1) double {mustBeReal,mustBeFinite,mustBeInteger,mustBeNonnegative}
@@ -33,14 +34,21 @@ arguments
     opts.OutOffset cell = {}
     opts.RootNodes double {mustBeInteger,mustBePositive} = []
     opts.DummyGap (1,1) double {mustBeReal,mustBeFinite} = -1   % <0 = auto
+    opts.MaxDummies (1,1) double {mustBeInteger,mustBeNonnegative} = 2048
     opts.Transpose (1,1) logical = true
     opts.BalanceLayers (1,1) logical = false
     opts.PortRows (1,1) logical = true
+    opts.PlacementOnly (1,1) logical = false % logical links must never become channel routes
     % Off by default: measured as an exact no-op on all 11 benchmark models
     % (the greedy row choice is already 1-opt), so paying a pairwise crossing
     % count per candidate buys nothing yet. Kept for a future JOINT optimiser
     % that can move several edges at once; feasibleRows.m is its verified base.
     opts.RowSearch (1,1) logical = false
+    % Opt-in: exact one-layer permutation for small ranks, reinsertion for wider ones.
+    opts.Sift (1,1) logical = false
+    opts.SiftPins (1,1) logical = false    % break endpoint ties by actual pin row
+    opts.InputAnchors (:,2) double {mustBeInteger,mustBePositive} = zeros(0,2)  % [core node, external port number]
+    opts.OutputAnchors (:,2) double {mustBeInteger,mustBePositive} = zeros(0,2)
 end
 
 if n == 0 && isequal(size(sz), [0 0]), sz = zeros(0,2); end
@@ -54,12 +62,13 @@ elseif size(edges,2) ~= 4
     error('simunanju:layout:Edges', 'edges must have 2 or 4 columns.');
 end
 roots = opts.RootNodes;
-if (~isempty(roots) && ~isvector(roots)) || any(roots(:) > n) || any(edges(:,1:2) > n, 'all')
-    error('simunanju:layout:NodeIndex', 'Edge endpoints and RootNodes must index 1:n.');
+if (~isempty(roots) && ~isvector(roots)) || any(roots(:) > n) || any(edges(:,1:2) > n, 'all') || ...
+        any(opts.InputAnchors(:,1)>n) || any(opts.OutputAnchors(:,1)>n)
+    error('simunanju:layout:NodeIndex', 'Edge endpoints, roots and anchored nodes must index 1:n.');
 end
 
 % 保留物理方向与两端端口；自环不约束层次，但端口编号仍须合法。
-e = unique(edges, 'rows');
+[e,~,inputRow] = unique(edges, 'rows');
 outY = edgeOffsets(sz(:,2), e(:,1), e(:,3), opts.NOut, opts.OutOffset, 'Out');
 [inY, nin] = edgeOffsets(sz(:,2), e(:,2), e(:,4), opts.NIn, opts.InOffset, 'In');
 keep = e(:,1) ~= e(:,2);
@@ -67,7 +76,9 @@ src = e(keep,1); dst = e(keep,2); inPort = e(keep,4);
 outY = outY(keep); inY = inY(keep);
 m = numel(src);
 xy = zeros(n,2);
-info = struct('layers', 0, 'reversedEdges', 0, 'crossings', 0, 'dummies', 0, 'balancedLayers', 0, 'polishedRows', 0);
+info = struct('layers', 0, 'reversedEdges', 0, 'crossings', 0, 'dummies', 0, ...
+    'requestedDummies',0, 'deferredLongEdges',0, 'balancedLayers', 0, 'polishedRows', 0);
+info.routes = cell(size(edges,1),1);
 if n == 0, return; end
 
 edgeIds = (1:m)';
@@ -122,19 +133,15 @@ L = max(layer);
 % shift nodes whose out-degree exceeds their in-degree and vice versa. Fewer
 % dummies means fewer long horizontal runs, hence fewer crossings and bends.
 if opts.BalanceLayers && n > 1
-    latest = L * ones(n,1);
-    for t = 1:n
-        v = finish(t);
-        nb = dst(fwdOut{v});
-        if ~isempty(nb), latest(v) = min([latest(v); latest(nb) - 1]); end
-    end
-    latest = max(latest, layer);
     degOut = accumarray(src(~back), 1, [n 1]);
     degIn = accumarray(dst(~back), 1, [n 1]);
     moved = 0;
-    for v = 1:n
-        if degOut(v) > degIn(v) && latest(v) > layer(v)
-            layer(v) = latest(v); moved = moved + 1;
+    % A successor can choose to stay at its earliest rank. Only use slack
+    % actually released by the already placed successors, not hypothetical slack.
+    for v = finish.'
+        if degOut(v) > degIn(v)
+            limit = min(layer(dst(fwdOut{v}))) - 1;
+            if limit > layer(v), layer(v) = limit; moved = moved + 1; end
         end
     end
     L = max(layer);
@@ -145,12 +152,23 @@ info.layers = L;
 % ---------------- 3. 展开长边：插入 dummy 节点 ----------------
 % 每条跨 span>1 的前向边变成 span 段相邻边。dummy 参与排序与坐标分配，
 % 使长边不再绕过中间层；回边保持原样（只用于对齐，不参与分层排序）。
-fwdIdx = find(~back);
+% Price expansion BEFORE allocating chains. The original DAG still fixes all
+% ranks. Under pressure retain the most edges per dummy, never half a chain.
+deferred = back;
+extra = max(0,layer(dst)-layer(src)-1);
+extra(back) = 0;
+info.requestedDummies = sum(extra);
+if info.requestedDummies > opts.MaxDummies
+    [cost,idx] = sort(extra);
+    skip = idx(cumsum(cost) > opts.MaxDummies);
+    deferred(skip) = true;
+    info.deferredLongEdges = numel(skip);
+end
+fwdIdx = find(~deferred);
 fsrc = src(fwdIdx); fdst = dst(fwdIdx);
 fOutY = outY(fwdIdx); fInY = inY(fwdIdx);
 span = layer(fdst) - layer(fsrc);
-needDummy = span > 1;
-nDummy = sum(max(span(needDummy) - 1, 0));
+nDummy = sum(extra(fwdIdx));
 N = n + nDummy;
 info.dummies = nDummy;
 
@@ -194,6 +212,10 @@ M = numel(esrc);
 if M == 0
     % 无边：仍按层堆叠给出确定坐标。
     order = groupRows(layer, (1:n)', L);
+    if opts.SiftPins
+        pins=struct('srcY',[],'dstY',[],'inputs',opts.InputAnchors,'outputs',opts.OutputAnchors);
+        [order,info.orderSearch]=simunanju.layout.siftOrder(order,esrc,edst,layerN,L,4,40,pins);
+    end
     y = zeros(n,1);
     for l = 1:L
         nodes = order{l};
@@ -264,6 +286,14 @@ for it = 1:max(opts.OrderIterations,1)
 end
 orderN = bestOrder;
 for l = 1:L, posN(orderN{l}) = 1:numel(orderN{l}); end
+if opts.Sift || opts.SiftPins
+    pins=[];
+    if opts.SiftPins
+        pins=struct('srcY',eSrcOff,'dstY',eDstOff,'inputs',opts.InputAnchors,'outputs',opts.OutputAnchors);
+    end
+    [orderN,info.orderSearch]=simunanju.layout.siftOrder(orderN,esrc,edst,layerN,L,4,40,pins);
+    for l = 1:L, posN(orderN{l}) = 1:numel(orderN{l}); end
+end
 
 % ---------------- 5. x 坐标：层宽 + 通道 ----------------
 maxW = accumarray(layerN, szN(:,1), [L 1], @max);
@@ -339,12 +369,24 @@ yShift = min(y(1:n));
 xy = [layerX(layer), y(1:n) - yShift];
 if nargout > 1
     info.crossings = countCrossingsExpanded(esrc, edst, posN, layerN);
-    info.routes = buildRoutes(m, back, fwdIdx, chains, layerN, layerX, ...
+    if opts.PlacementOnly, return; end
+    routes = buildRoutes(m, deferred, fwdIdx, chains, layerN, layerX, ...
         opts.HGap, y, szN, outY, inY, layer, yShift, orderN, isDummy);
     if opts.RowSearch
-        info.routes = refineRows(info.routes, back, fwdIdx, chains, layerN, layer, ...
+        routes = refineRows(routes, deferred, fwdIdx, chains, layerN, layer, ...
             layerX, opts.HGap, y, szN, outY, inY, yShift, orderN, isDummy);
     end
+    % Restore the index contract with coveredRoots/applyRoutes, even for
+    % unsorted inputs, repeated connections and a self loop in the middle.
+    byEdge = cell(size(e,1),1);
+    byEdge(keep) = routes;
+    if info.deferredLongEdges>0 || any(~keep)
+        % Never draw half of a deferred net over the native router's tree.
+        dropped = ~keep; dropped(keep) = deferred & ~back;
+        sameNet = ismember(e(:,[1 3]),e(dropped,[1 3]),'rows');
+        byEdge(sameNet) = {[]};
+    end
+    info.routes = reshape(byEdge(inputRow),[],1);
 end
 end
 
@@ -369,11 +411,15 @@ for k = 1:m
     D = [layerX(layer(b)), y(b) + inY(k) - yShift];
     cx0 = layerX(layer(a)+1) - HGap/2;
     cxb = layerX(layer(b)) - HGap/2;
+    loY = min(S(2),D(2)); hiY = max(S(2),D(2));
     if numel(nodes) > 2
         cand = zeros(numel(nodes)-2,1);
         for j = 2:numel(nodes)-1
             cand(j-1) = y(nodes(j)) + szN(nodes(j),2)/2 - yShift;
         end
+        % Repeated dummy rows give exactly the same path and collision cost.
+        % Preserve encounter order for ties, including when every row is equal.
+        cand = unique(cand,'stable');
         best = NaN; bestCost = inf;
         for c = reshape(cand,1,[])
             if ~clearAcross(c, layer(a)+1, layer(b)-1, byLayer, y, szN, yShift, margin), continue; end

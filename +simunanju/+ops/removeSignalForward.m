@@ -19,7 +19,6 @@ h=oneHandle(blocks); ph=get_param(h,'PortHandles');
 if isempty(ph.Outport)
     error('simunanju:remove:NoOutput','The selected block has no output port.');
 end
-model=bdroot(getfullname(h));
 sourcePath=string(getfullname(h));
 if strcmp(get_param(h,'BlockType'),'BusSelector')
     signals=splitSignals(string(get_param(h,'OutputSignals')));
@@ -31,7 +30,7 @@ if strcmp(get_param(h,'BlockType'),'BusSelector')
         error('simunanju:remove:NoSignal','The selected bus element has no signal.');
     end
     origSignals=string(get_param(h,'OutputSignals'));
-    snapshot=simunanju.ops.graphicalSnapshot(model);
+    snapshot=simunanju.ops.graphicalSnapshot(get_param(h,'Parent'));
     report=doRemove(sourcePath,idx);
     report.removedElements=signals(idx);
     keep=signals([1:idx-1 idx+1:numel(signals)]);
@@ -46,10 +45,11 @@ if strcmp(get_param(h,'BlockType'),'BusSelector')
     end
     return
 end
-p=choosePort(ph.Outport,opts.Port,'输出');
+p=connectedPort(ph.Outport,opts.Port,'输出');
+if isempty(p),report=[];return;end
 l=get_param(ph.Outport(p),'Line');
 if l<=0, error('simunanju:remove:NoSignal','The selected output has no signal.'); end
-snapshot=simunanju.ops.graphicalSnapshot(model);
+snapshot=simunanju.ops.graphicalSnapshot(get_param(h,'Parent'));
 sourceIdx=p;
 report=doRemove(sourcePath,sourceIdx);
 try
@@ -108,30 +108,10 @@ deleteNet(lineRoot(l));
     function removeGotoAndFroms(gpath)
         if any(visitedVirtual==gpath), return; end
         visitedVirtual(end+1,1)=gpath;
-        tag=string(get_param(char(gpath),'GotoTag'));
-        try
-            vis=lower(string(get_param(char(gpath),'TagVisibility')));
-        catch
-            vis="local";
-        end
-        gotoSys=string(get_param(char(gpath),'Parent'));
-        froms=find_system(model,'Type','Block','BlockType','From');
-        if ischar(froms), froms={froms}; end
+        froms=simunanju.analysis.tagPeers(char(gpath));
         for q=1:numel(froms)
-            fp=string(froms{q});
-            if string(get_param(char(fp),'GotoTag'))~=tag, continue; end
-            fromSys=string(get_param(char(fp),'Parent'));
-            switch vis
-                case "local"
-                    ok=fromSys==gotoSys;
-                case "scoped"
-                    ok=fromSys==gotoSys||startsWith(fromSys,gotoSys+"/");
-                otherwise
-                    ok=true;
-            end
-            if ~ok, continue; end
-            fh=getSimulinkBlockHandle(char(fp));
-            if fh<=0, continue; end
+            fh=froms(q); if ~ishandle(fh),continue;end
+            fp=string(getfullname(fh));
             outp=get_param(fh,'PortHandles').Outport;
             if ~isempty(outp)
                 l=get_param(outp(1),'Line');
@@ -241,20 +221,6 @@ try
     if strlength(vc)>0, tf=true; end
 catch
 end
-end
-
-function p=choosePort(ports,requested,label)
-if ~isempty(requested)
-    p=double(requested);
-    if p>=1&&p<=numel(ports), return; end
-end
-open=false(1,numel(ports));
-for k=1:numel(ports), open(k)=get_param(ports(k),'Line')<=0; end
-if sum(open)==1, p=find(open,1); return; end
-if numel(ports)==1, p=1; return; end
-answer=inputdlg({sprintf('选择%s端口（1..%d）：',label,numel(ports))}, ...
-    '删除信号',[1 40],{'1'});
-if isempty(answer), p=1; else, p=str2double(answer{1}); end
 end
 
 function h=oneHandle(blocks)

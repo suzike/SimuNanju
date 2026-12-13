@@ -21,20 +21,23 @@ report=struct('convertedTags',strings(0,1),'removedGotos',strings(0,1), ...
 if ctx.DryRun, return; end
 sys=char(ctx.SystemPath); model=bdroot(sys);
 handles=resolveHandles(blocks);
-tags=string(opts.Tags);
-if isempty(tags)
-    for k=1:numel(handles)
-        bt=get_param(handles(k),'BlockType');
-        if any(strcmp(bt,{'Goto','From'}))
-            tags(end+1,1)=string(get_param(handles(k),'GotoTag')); %#ok<AGROW>
-        end
-    end
+% Bind the selection to actual transmitters, not every same-named tag in
+% the model. A selected From may legitimately resolve outside the layer.
+if isempty(handles)
+    scopeBlocks=[findBlocks(sys,'Goto');findBlocks(sys,'From')];
+    handles=cellfun(@(p)get_param(p,'Handle'),scopeBlocks);
 end
-if isempty(tags)
-    for type={'Goto','From'}
-        bs=findBlocks(sys,type{1});
-        for k=1:numel(bs), tags(end+1,1)=string(get_param(bs{k},'GotoTag')); end %#ok<AGROW>
+tags=strings(0,1); selected=strings(0,1);
+for h=reshape(handles,1,[])
+    switch get_param(h,'BlockType')
+        case 'Goto', sender=h;
+        case 'From', sender=simunanju.analysis.tagPeers(h);
+        otherwise,continue
     end
+    tag=string(get_param(h,'GotoTag'));
+    if ~isempty(opts.Tags) && ~ismember(tag,string(opts.Tags)),continue;end
+    tags(end+1,1)=tag; %#ok<AGROW>
+    if isscalar(sender),selected(end+1,1)=string(getfullname(sender));end %#ok<AGROW>
 end
 tags=unique(tags,'stable');
 if isempty(tags)
@@ -44,7 +47,7 @@ end
 allGotos=findBlocks(model,'Goto'); allFroms=findBlocks(model,'From');
 plans=struct('tag',{},'connections',{},'virtuals',{});
 for ti=1:numel(tags)
-    [p,why]=buildTagPlan(tags(ti),allGotos,allFroms);
+    [p,why]=buildTagPlan(tags(ti),allGotos,allFroms,selected);
     if isempty(p)
         report.skipped(end+1,1)=tags(ti)+": "+why; %#ok<AGROW>
     else
@@ -55,7 +58,13 @@ end
 if isempty(plans)
     report.skipped=unique(report.skipped,'stable'); return;
 end
-snap=simunanju.ops.graphicalSnapshot(model);
+snap=simunanju.ops.graphicalSnapshot(sys);
+% Conversion only removes the planned virtual blocks and their incident
+% connections. Never replay unrelated bus parameters or reorder other ports.
+virtuals=unique(vertcat(plans.virtuals));
+snap.ports=[];snap.systems=[];snap.busBlocks=[];
+snap.virtual=snap.virtual(ismember([snap.virtual.path],virtuals));
+snap.lines=snap.lines(ismember([snap.lines.srcPath],virtuals) | ismember([snap.lines.dstPath],virtuals));
 for k=1:numel(plans)
     for j=1:numel(plans(k).virtuals)
         v=plans(k).virtuals(j);
@@ -68,30 +77,29 @@ for k=1:numel(plans)
 end
 report.removedGotos=unique(report.removedGotos,'stable');
 report.removedFroms=unique(report.removedFroms,'stable');
-created=cell(0,1);
+box=simunanju.ops.StateBox(cell(0,1));
 try
-    report.addedLines=applyPlans(plans,created);
+    report.addedLines=applyPlans(plans,box);
 catch ME
-    for k=numel(created):-1:1, simunanju.ops.removeCreatedPath(created{k}); end
-    simunanju.ops.restoreGraphicalSnapshot(snap);
-    rethrow(ME);
+    undoPlans(snap,box); rethrow(ME);
 end
-box=simunanju.ops.StateBox(created);
 try
     ctx.push("Goto/From 转真实连线", ...
         @() undoPlans(snap,box), ...
-        @() redoPlans(plans,box));
+        @() redoPlans(plans,box,snap));
 catch ME
     undoPlans(snap,box); rethrow(ME);
 end
 report.skipped=unique(report.skipped,'stable');
 end
 
-function [plans,why]=buildTagPlan(tag,allGotos,allFroms)
+function [plans,why]=buildTagPlan(tag,allGotos,allFroms,selected)
 plans=[]; why="";
 gch=strings(0,1);
 for k=1:numel(allGotos)
-    if string(get_param(allGotos{k},'GotoTag'))==tag, gch(end+1,1)=string(allGotos{k}); end %#ok<AGROW>
+    if ismember(string(allGotos{k}),selected) && string(get_param(allGotos{k},'GotoTag'))==tag
+        gch(end+1,1)=string(allGotos{k}); %#ok<AGROW>
+    end
 end
 if isempty(gch), why="找不到 Goto"; return; end
 anyConnection=false;
@@ -99,6 +107,9 @@ for gi=1:numel(gch)
     gpath=gch(gi);
     [ok,srcPath,srcIdx,srcVirt]=resolveGotoSource(gpath,allGotos,strings(0,1));
     if ~ok, continue; end
+    % A selected downstream tag can share its upstream transmitter with
+    % other receivers. Resolve the whole component, or leave it intact.
+    if ~isempty(srcVirt),gpath=srcVirt(end);end
     fch=visibleFroms(gpath,allFroms);
     if isempty(fch), continue; end
     dests=struct('path',{},'idx',{},'pts',{},'name',{});
@@ -156,12 +167,13 @@ if fh<=0, return; end
 outp=get_param(fh,'PortHandles').Outport;
 if isempty(outp)||get_param(outp(1),'Line')<=0, return; end
 for sg=segmentsOf(lineRoot(get_param(outp(1),'Line')))'
+    if any(get_param(sg,'LineChildren')>0),continue;end
     dps=get_param(sg,'DstPortHandle');
+    if isempty(dps) || any(dps<=0),return;end
     for dp=reshape(dps,1,[])
-        if dp<=0, continue; end
         db=string(get_param(dp,'Parent'));
         idx=find(get_param(db,'PortHandles').Inport==dp,1);
-        if isempty(idx), continue; end
+        if isempty(idx), return; end
         bt=get_param(db,'BlockType');
         if strcmp(bt,'Goto')
             fs=visibleFroms(db,allFroms);
@@ -200,69 +212,35 @@ dests=dests(keep);
 end
 
 function vis=visibleGotos(fromPath,gotos)
-vis=strings(0,1);
-fromSys=string(get_param(char(fromPath),'Parent'));
-fromTag=string(get_param(char(fromPath),'GotoTag'));
-for k=1:numel(gotos)
-    gh=get_param(char(gotos(k)),'Handle');
-    if string(get_param(gh,'GotoTag'))~=fromTag, continue; end
-    gotoSys=string(get_param(gh,'Parent'));
-    try
-        v=lower(string(get_param(gh,'TagVisibility')));
-    catch
-        v="local";
-    end
-    switch v
-        case "local"
-            ok=fromSys==gotoSys;
-        case "scoped"
-            ok=fromSys==gotoSys||startsWith(fromSys,gotoSys+"/");
-        otherwise
-            ok=true;
-    end
-    if ok, vis(end+1,1)=string(gotos{k}); end %#ok<AGROW>
-end
+vis=resolvedPeers(fromPath,gotos);
 end
 
 function froms=visibleFroms(gpath,allFroms)
-froms=strings(0,1);
-gh=getSimulinkBlockHandle(char(gpath));
-if gh<=0, return; end
-tag=string(get_param(gh,'GotoTag'));
-gotoSys=string(get_param(gh,'Parent'));
-try
-    vis=lower(string(get_param(gh,'TagVisibility')));
-catch
-    vis="local";
-end
-for k=1:numel(allFroms)
-    fp=string(allFroms{k});
-    if string(get_param(char(fp),'GotoTag'))~=tag, continue; end
-    fSys=string(get_param(char(fp),'Parent'));
-    switch vis
-        case "local"
-            ok=fSys==gotoSys;
-        case "scoped"
-            ok=fSys==gotoSys||startsWith(fSys,gotoSys+"/");
-        otherwise
-            ok=true;
-    end
-    if ok, froms(end+1,1)=fp; end %#ok<AGROW>
-end
+froms=resolvedPeers(gpath,allFroms);
 end
 
-function added=applyPlans(plans,created)
+function paths=resolvedPeers(block,allowed)
+h=simunanju.analysis.tagPeers(char(block));
+if isempty(h),paths=strings(0,1);return;end
+paths=reshape(arrayfun(@(v)string(getfullname(v)),h),[],1);
+% Never convert just a subset of a transmitter's receivers.
+if ~all(ismember(paths,string(allowed))),paths=strings(0,1);end
+end
+
+function added=applyPlans(plans,box)
 added=0;
 virtuals=strings(0,1);
 for k=1:numel(plans), virtuals=[virtuals; plans(k).virtuals]; end
 virtuals=unique(virtuals,'stable');
 for k=1:numel(virtuals)
-    if getSimulinkBlockHandle(char(virtuals(k)))>0
-        try
-            delete_block(char(virtuals(k)));
-        catch
-        end
+    path=char(virtuals(k)); ph=get_param(path,'PortHandles');
+    % A Goto owns one incoming leaf, a From owns its outgoing tree. Removing
+    % only the block would leave a floating tip on a shared source net.
+    for pin=reshape([ph.Inport(:);ph.Outport(:)],1,[])
+        line=get_param(pin,'Line');
+        if line>0,delete_line(line);end
     end
+    delete_block(path);
 end
 seen=strings(0,1);
 for k=1:numel(plans)
@@ -276,7 +254,7 @@ for k=1:numel(plans)
             clearDest(d.path,d.idx);
             r=simunanju.ops.connectAcrossHierarchy(con.srcPath,con.srcIdx, ...
                 d.path,d.idx,struct('PortName',plans(k).tag));
-            created{end+1,1}=r; %#ok<AGROW>
+            box.Value{end+1,1}=r;
             added=added+numel(r.lines);
         end
     end
@@ -291,10 +269,13 @@ box.Value={};
 simunanju.ops.restoreGraphicalSnapshot(snap);
 end
 
-function redoPlans(plans,box)
-created=cell(0,1);
-applyPlans(plans,created);
-box.Value=created;
+function redoPlans(plans,box,snap)
+box.Value=cell(0,1);
+try
+    applyPlans(plans,box);
+catch err
+    undoPlans(snap,box);rethrow(err);
+end
 end
 
 function clearDest(path,idx)

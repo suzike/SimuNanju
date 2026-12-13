@@ -91,6 +91,7 @@ for k = 1:numel(list)
 end
 assert(isequal(ids(1:numel(prefix)),prefix), 'Existing menu order or RefineLayout registration changed.');
 assert(numel(unique(ids)) == numel(ids), 'Action IDs (and hence menu tags) must be unique.');
+assert(ids(4)=="completeLayout",'Complete Layout must follow the fixed three entries.');
 arrangeIndex = find(ids == "arrangePortBlocks");
 
 [~, token] = fileparts(tempname);
@@ -150,10 +151,27 @@ for i = 1:numel(menus)
             'Wrong tag or initial action state in %s: %s',menus{i},ids(k));
         if ids(k) == "refineLayout"
             assert(strcmp(item.label,'精修布局（保留排布）'));
+        elseif ids(k) == "completeLayout"
+            assert(seen(4)==ids(k) && strcmp(item.label,'一键综合布局'));
         end
         callback = item.callback;
         assert(isa(callback, 'function_handle') && nargin(callback) == 1);
     end
+    set_param(h(1),'Selected','on');
+    enabled=freshItem(cbInfo,provider,"completeLayout");
+    assert(strcmp(enabled.state,'Enabled'));
+    set_param(h(1),'Selected','off');
+    note=Simulink.Annotation(sys,'do not widen a note selection');
+    set_param(note.Handle,'Selected','on');
+    disabled=freshItem(cbInfo,provider,"completeLayout");
+    assert(strcmp(disabled.state,'Disabled'));
+    expectError(@()simunanju.dispatch('completeLayout',sys),'simunanju:dispatch:disabled');
+    delete(note);
+    line=add_line(sys,[650 300;780 300]);set_param(line,'Selected','on');
+    disabled=freshItem(cbInfo,provider,"completeLayout");
+    assert(strcmp(disabled.state,'Disabled'));
+    expectError(@()simunanju.dispatch('completeLayout',sys),'simunanju:dispatch:disabled');
+    delete_line(line);
     arrange = items('arrangePortBlocks').callback;
 end
 st = simunanju.undo.ActionStack.of(sys);

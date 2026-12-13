@@ -28,22 +28,27 @@ classdef AddCrossHierarchySignal < simunanju.actions.Action
                 if ~isempty(dph.Inport), dstPort=firstFreePort(dph.Inport); end
             end
             base=signalBase(src,srcPh.Outport(1));
-            answer=inputdlg({'源输出端口号：','目标块路径：','目标输入端口号：','新端口名称：'}, ...
-                '跨层添加信号',[1 70;1 70;1 70;1 70], ...
-                {num2str(srcPort),char(dstPath),num2str(dstPort),char(base)});
-            if isempty(answer), return; end
-            srcPort=round(str2double(answer{1}));
-            dstPath=strtrim(string(answer{2}));
-            dstPort=round(str2double(answer{3}));
-            base=strtrim(string(answer{4}));
-            if srcPort<1||srcPort>numel(srcPh.Outport)
+            if isfield(ctx.Options,'Destination')
+                dstPath=string(ctx.Options.Destination);
+                if isfield(ctx.Options,'SourcePort'),srcPort=ctx.Options.SourcePort;end
+                if isfield(ctx.Options,'DestinationPort'),dstPort=ctx.Options.DestinationPort;end
+                if isfield(ctx.Options,'Name'),base=string(ctx.Options.Name);end
+            else
+                answer=inputdlg({'源输出端口号：','目标块路径：','目标输入端口号：','新端口名称：'}, ...
+                    '跨层添加信号',[1 70;1 70;1 70;1 70], ...
+                    {num2str(srcPort),char(dstPath),num2str(dstPort),char(base)});
+                if isempty(answer), return; end
+                srcPort=str2double(answer{1}); dstPath=strtrim(string(answer{2}));
+                dstPort=str2double(answer{3}); base=strtrim(string(answer{4}));
+            end
+            if ~isscalar(srcPort)||srcPort~=fix(srcPort)||srcPort<1||srcPort>numel(srcPh.Outport)
                 error('simunanju:hierarchy:Port','Invalid source output port.');
             end
             if strlength(dstPath)==0||getSimulinkBlockHandle(char(dstPath))<=0
                 error('simunanju:hierarchy:Target','Target block does not exist.');
             end
             dph=get_param(getSimulinkBlockHandle(char(dstPath)),'PortHandles');
-            if dstPort<1||dstPort>numel(dph.Inport)
+            if ~isscalar(dstPort)||dstPort~=fix(dstPort)||dstPort<1||dstPort>numel(dph.Inport)
                 error('simunanju:hierarchy:Port','Invalid target input port.');
             end
             if get_param(dph.Inport(dstPort),'Line')>0
@@ -52,10 +57,11 @@ classdef AddCrossHierarchySignal < simunanju.actions.Action
             if strlength(base)==0, base=signalBase(src,srcPh.Outport(srcPort)); end
             result=simunanju.ops.connectAcrossHierarchy(src,srcPort,dstPath,dstPort, ...
                 struct('PortName',base));
+            box=simunanju.ops.StateBox(result);
             try
                 ctx.push("跨层添加信号", ...
-                    @() simunanju.ops.removeCreatedPath(result), ...
-                    @() redoConnect(src,srcPort,dstPath,dstPort,base));
+                    @() simunanju.ops.removeCreatedPath(box.Value), ...
+                    @() redoConnect(box,src,srcPort,dstPath,dstPort,base));
             catch ME
                 simunanju.ops.removeCreatedPath(result); rethrow(ME);
             end
@@ -90,6 +96,6 @@ end
 base=string(get_param(block,'Name'));
 end
 
-function redoConnect(src,srcPort,dstPath,dstPort,base)
-simunanju.ops.connectAcrossHierarchy(src,srcPort,dstPath,dstPort,struct('PortName',base));
+function redoConnect(box,src,srcPort,dstPath,dstPort,base)
+box.Value=simunanju.ops.connectAcrossHierarchy(src,srcPort,dstPath,dstPort,struct('PortName',base));
 end

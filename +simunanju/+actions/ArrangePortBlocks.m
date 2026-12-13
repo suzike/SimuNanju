@@ -47,20 +47,19 @@ classdef ArrangePortBlocks < simunanju.actions.Action
         end
 
         function h = replayable(~, sys, h)
-            % The exact mover replays the incident line segment by segment, so a
-            % port block whose net is branched (a shared junction) or leaves this
-            % layer cannot be moved without losing geometry. Leave those in place
-            % and arrange the rest, instead of refusing the whole action.
+            % Include complete in-layer fans. An unreplayable pin must not
+            % prevent independent ports from being arranged.
             keep = false(numel(h), 1);
             for k = 1:numel(h)
                 try
                     simunanju.ops.readPortMoveGeometry(sys, h(k));
                     keep(k) = true;
-                catch
+                catch err
+                    if ~startsWith(err.identifier,'simunanju:portMove:Unsupported'),rethrow(err);end
                 end
             end
             if any(~keep)
-                fprintf('[SimuNanju] %d 个端口块的连线是分叉或跨层，保持原位。\n', nnz(~keep));
+                fprintf('[SimuNanju] %d 个端口的针脚或线树不能精确回放，保持原位。\n', nnz(~keep));
             end
             h = h(keep);
         end

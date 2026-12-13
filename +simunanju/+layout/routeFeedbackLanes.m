@@ -18,7 +18,7 @@ arguments
     opts.Stub (1,1) double {mustBeFinite,mustBePositive} = 12
 end
 
-report = struct('changed',0,'reverted',0,'nets',0);
+report = struct('changed',0,'reverted',0,'nets',0,'top',0);
 blocks = find_system(scope,'SearchDepth',1,'FindAll','on','LookUnderMasks','all', ...
     'FollowLinks','on','Type','block');
 blocks = blocks(:); blocks(blocks == get_param(scope,'Handle')) = [];
@@ -29,6 +29,7 @@ P = get_param(blocks,'Position');
 if iscell(P), pos = cell2mat(P); else, pos = reshape(double(P),1,4); end
 pos = pos(:,1:4);
 bottom = max(pos(:,4));
+top = min(pos(:,2));
 right = max(pos(:,3));
 
 ls = find_system(scope,'SearchDepth',1,'FindAll','on','LookUnderMasks','all', ...
@@ -53,6 +54,7 @@ for r = 1:numel(roots)
     lane = lane + 1;
     laneY = bottom + opts.LaneGap + (lane-1)*opts.NetPitch;
     old = snapshotTree(h);
+    before = treeCrossings(scope,h);
     ok = applyLane(h, srcPt, dsts, laneY, pos, right, opts.Stub);
     if ~ok
         restoreTree(old);
@@ -65,6 +67,29 @@ for r = 1:numel(roots)
         report.reverted = report.reverted + 1;
         lane = lane - 1;
         continue
+    end
+    bottomSnap = snapshotTree(h);
+    bottomCross = treeCrossings(scope,h);
+    if isfinite(before) && bottomCross > before
+        % A lane that adds crossings is not an improvement over the auto-router.
+        restoreTree(old);
+        report.reverted = report.reverted + 1;
+        lane = lane - 1;
+        continue
+    end
+    % A loop whose forward path runs along the bottom is better served by a
+    % top lane. Try it and keep it only when it strictly reduces this net's
+    % crossings; otherwise restore the bottom lane unchanged.
+    topY = top - opts.LaneGap - (lane-1)*opts.NetPitch;
+    if applyLane(h, srcPt, dsts, topY, pos, right, opts.Stub) && ~treeHitsBlocks(h, pos)
+        topCross = treeCrossings(scope,h);
+        if topCross < bottomCross
+            report.top = report.top + 1;
+        else
+            restoreTree(bottomSnap);
+        end
+    else
+        restoreTree(bottomSnap);
     end
     report.changed = report.changed + 1;
 end
@@ -194,5 +219,56 @@ for k = 1:numel(snap)
     if ishandle(snap(k).h)
         set_param(snap(k).h,'Points',snap(k).pts);
     end
+end
+end
+
+function n = treeCrossings(scope, root)
+% Proper intersections between this tree and every other net in the scope.
+% Used as a do-no-harm test for feedback lanes; NaN when the pair count would
+% be too large to measure cheaply.
+n = NaN;
+mine = treeHandles(root);
+ls = find_system(scope,'SearchDepth',1,'FindAll','on','LookUnderMasks','all', ...
+    'FollowLinks','off','Type','line');
+others = setdiff(ls(:),mine);
+A = segmentsOf(mine); B = segmentsOf(others);
+if isempty(A) || isempty(B), n = 0; return; end
+if size(A,1)*size(B,1) > 2e6, return; end
+n = 0;
+for i = 1:size(A,1)
+    a = A(i,1:2); d1 = A(i,3:4)-a;
+    lo = min(A(i,1:2),A(i,3:4)); hi = max(A(i,1:2),A(i,3:4));
+    j = find(max(B(:,1),B(:,3)) >= lo(1) & min(B(:,1),B(:,3)) <= hi(1) & ...
+             max(B(:,2),B(:,4)) >= lo(2) & min(B(:,2),B(:,4)) <= hi(2));
+    for k = reshape(j,1,[])
+        b = B(k,1:2); d2 = B(k,3:4)-b;
+        den = d1(1)*d2(2)-d1(2)*d2(1);
+        if den == 0, continue; end
+        q = b-a;
+        u = (q(1)*d2(2)-q(2)*d2(1))/den;
+        v = (q(1)*d1(2)-q(2)*d1(1))/den;
+        if u > 0.01 && u < 0.99 && v > 0.01 && v < 0.99, n = n + 1; end
+    end
+end
+end
+
+function hs = treeHandles(root)
+hs = zeros(0,1); stack = root;
+while ~isempty(stack)
+    h = stack(1); stack(1) = [];
+    hs(end+1,1) = h; %#ok<AGROW>
+    ch = get_param(h,'LineChildren'); ch = ch(ch > 0);
+    stack = [stack; ch(:)]; %#ok<AGROW>
+end
+end
+
+function S = segmentsOf(handles)
+S = zeros(0,4);
+for k = 1:numel(handles)
+    p = double(get_param(handles(k),'Points'));
+    if size(p,1) < 2, continue; end
+    d = diff(p,1,1); keep = find(any(d ~= 0,2));
+    if isempty(keep), continue; end
+    S = [S; p(keep,:), p(keep+1,:)]; %#ok<AGROW>
 end
 end

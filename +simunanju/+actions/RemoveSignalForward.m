@@ -11,7 +11,8 @@ classdef RemoveSignalForward < simunanju.actions.Action
         end
         function run(~,ctx)
             sel=ctx.selectedHandles();
-            lines=ctx.SelectedLines;
+            lines=ctx.SelectedLines; opts=struct();
+            assert(numel(sel)+numel(lines)==1,'simunanju:remove:Selection','请选择一个块或一条信号线。');
             % Bus line selected: enumerate elements and let user pick.
             if isempty(sel)&&~isempty(lines)
                 lh=lines(1);
@@ -37,15 +38,17 @@ classdef RemoveSignalForward < simunanju.actions.Action
                 end
                 % Non-bus line: use its source block.
                 if isscalar(sp)&&sp>0
-                    sel=get_param(sp,'Parent');
-                    sel=get_param(sel,'Handle');
+                    assert(strcmpi(get_param(sp,'PortType'),'outport'),'simunanju:remove:Selection','请选择普通信号线。');
+                    sel=get_param(get_param(sp,'Parent'),'Handle');
+                    opts.Port=get_param(sp,'PortNumber');
                 else
                     uiwait(errordlg('所选线段没有可识别的源。','向前删除信号'));
                     return
                 end
             end
-            opts=struct();
-            if numel(sel)==1&&strcmp(get_param(sel(1),'BlockType'),'BusSelector')
+            if isfield(opts,'Port') && strcmp(get_param(sel,'BlockType'),'BusSelector')
+                opts.Element=opts.Port;
+            elseif numel(sel)==1&&strcmp(get_param(sel(1),'BlockType'),'BusSelector')
                 signals=strtrim(split(string(get_param(sel(1),'OutputSignals')),","));
                 signals=signals(strlength(signals)>0);
                 if isempty(signals)
@@ -58,6 +61,7 @@ classdef RemoveSignalForward < simunanju.actions.Action
                 opts.Element=idx;
             end
             r=simunanju.ops.removeSignalForward(ctx,sel,opts);
+            if isempty(r),return;end
             if ~isempty(r.removedElements)
                 fprintf('向前删除总线元素：%s（%d 条线段，%d 个目的地）\n', ...
                     r.removedElements,r.removedLines,numel(r.destinations));

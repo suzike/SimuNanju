@@ -1,9 +1,8 @@
 function [state, lines] = readPortMoveGeometry(sys, blocks)
 %READPORTMOVEGEOMETRY Snapshot just the pins of moving port blocks and their incident trees.
-%   sys and blocks are live handles. state is comparable across captures; lines
-%   is a TRANSIENT lookup aligned with state.ends, never a replay address.
-%   A supported tree has exactly one root/leaf and no junction. In particular,
-%   a moved sink on a branch must not masquerade as an independent signal.
+%   ends/anchors are per leaf. Lines and points are per physical segment,
+%   keyed by depth, source and all downstream pins. Handles are transient.
+%   A selected leaf always includes its entire tree and all stationary peers.
 blocks = blocks(:); n = numel(blocks);
 state = struct();
 state.positions = zeros(n,4);
@@ -32,34 +31,49 @@ for k = 1:n
     attached(k) = get_param(pin,'Line');
 end
 % -1 on a block's pin is a valid disconnected block. A half-connected line
-% is NOT a disconnected block. Reject it (and all branched trees) before moves.
-lines = unique(attached(attached ~= -1));
-lines = lines(:); m = numel(lines);
-ends = zeros(m,2); anchors = zeros(m,4); points = cell(m,1);
-for j = 1:m
-    line = lines(j);
-    if ~strcmp(get_param(line,'Parent'),scope) || get_param(line,'LineParent') ~= -1 || ...
-            any(get_param(line,'LineChildren') > 0)
-        error('simunanju:portMove:UnsupportedTree', ...
-            'Cannot replay a shared junction or an out-of-scope line (handle %.17g).',line);
-    end
-    s = get_param(line,'SrcPortHandle'); d = get_param(line,'DstPortHandle');
-    if ~isscalar(s) || ~isscalar(d) || s <= 0 || d <= 0 || ...
-            ~strcmpi(get_param(s,'PortType'),'outport') || ~strcmpi(get_param(d,'PortType'),'inport') || ...
-            get_param(s,'Line') ~= line || get_param(d,'Line') ~= line
-        error('simunanju:portMove:UnsupportedTree','Expected two connected data pins on line %.17g.',line);
-    end
-    ends(j,:) = [s d];              % source tree + receiving pin, not line order or XY
-    anchors(j,:) = [reshape(get_param(s,'Position'),1,2), reshape(get_param(d,'Position'),1,2)];
-    pts = get_param(line,'Points');
-    if ~isnumeric(pts) || ~isreal(pts) || ~ismatrix(pts) || size(pts,2) ~= 2 || ...
-            size(pts,1) < 2 || any(~isfinite(pts(:)))
-        error('simunanju:portMove:UnsupportedPoints','Cannot snapshot Points on line %.17g.',line);
-    end
-    points{j} = pts;                 % keep both actual tips, all bends, stubs and their order
+% is NOT a disconnected block. Visit each root just once, even for a
+% selected source and multiple selected leaves on the same signal.
+roots=unique(attached(attached~=-1));
+for k=1:numel(roots)
+    parent=get_param(roots(k),'LineParent');
+    while parent>0,roots(k)=parent;parent=get_param(parent,'LineParent');end
 end
-[state.ends,order] = sortrows(ends);
-state.anchors = anchors(order,:);
-state.points = points(order);
-lines = lines(order);
+lines=unique(roots(:)); depth=zeros(size(lines)); drivers=zeros(size(lines));
+ends=zeros(0,2); anchors=zeros(0,4); keys=strings(0,1); points=cell(0,1);
+labels=strings(0,1); j=0;
+while j<numel(lines)
+    j=j+1; line=lines(j); parent=get_param(line,'LineParent');
+    assert(strcmp(get_param(line,'Parent'),scope),'simunanju:portMove:UnsupportedTree', ...
+        'An incident line leaves the selected layer.');
+    if parent<0
+        src=get_param(line,'SrcPortHandle');
+        assert(isscalar(src) && src>0 && strcmpi(get_param(src,'PortType'),'outport') && get_param(src,'Line')==line, ...
+            'simunanju:portMove:UnsupportedTree','Expected a connected data source.');
+    else
+        src=drivers(find(lines(1:j-1)==parent,1));
+    end
+    drivers(j,1)=src; %#ok<AGROW>
+    dst=sort(get_param(line,'DstPortHandle')); dst=dst(:);
+    children=get_param(line,'LineChildren'); children=children(children>0);
+    assert(~isempty(dst) && all(dst>0),'simunanju:portMove:UnsupportedTree','Dangling branch.');
+    if isempty(children)
+        assert(isscalar(dst) && strcmpi(get_param(dst,'PortType'),'inport') && get_param(dst,'Line')==line, ...
+            'simunanju:portMove:UnsupportedTree','Expected a connected data sink.');
+        ends(end+1,:)=[src dst]; %#ok<AGROW>
+        anchors(end+1,:)=[reshape(get_param(src,'Position'),1,2) reshape(get_param(dst,'Position'),1,2)]; %#ok<AGROW>
+    else
+        lines=[lines;children(:)]; depth=[depth;repmat(depth(j)+1,numel(children),1)]; %#ok<AGROW>
+    end
+    keys(j,1)=sprintf('%05d|%s',depth(j),sprintf('%.17g,',[src;dst]));
+    labels(j,1)=string(jsonencode({get_param(line,'Name'),get_param(line,'Tag'),get_param(line,'Description')}));
+    pts=get_param(line,'Points');
+    assert(isnumeric(pts) && isreal(pts) && ismatrix(pts) && size(pts,2)==2 && size(pts,1)>=2 && all(isfinite(pts(:))), ...
+        'simunanju:portMove:UnsupportedPoints','Cannot snapshot Points on line %.17g.',line);
+    points{j,1}=pts;
+end
+assert(numel(unique(keys))==numel(lines),'simunanju:portMove:UnsupportedTree','Cannot identify incident segments.');
+[state.ends,order]=sortrows(ends); state.anchors=anchors(order,:);
+state.branched=any(depth>0);
+if state.branched,[~,order]=sort(keys);end  % otherwise retain numeric pin order
+state.keys=keys(order); state.labels=labels(order); state.points=points(order); lines=lines(order);
 end

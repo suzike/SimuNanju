@@ -8,12 +8,8 @@ for i = 1:numel(models)
     m = char(models(i));
     src = which([m '.slx']);
     if isempty(src), fprintf('%-24s not found\n', m); continue; end
-    demos = fileparts(src); addpath(demos);
-    work = tempname; mkdir(work); cw = onCleanup(@() rmdir(work,'s')); %#ok<NSAGU>
-    f = fullfile(work,'p.slx'); copyfile(src,f); fileattrib(f,'+w');
-    dds = dir(fullfile(demos,'*.sldd'));
-    for k = 1:numel(dds), copyfile(fullfile(dds(k).folder,dds(k).name), work); end
-    h = load_system(f); name = get_param(h,'Name');
+    [f,cw] = diagnosticCopy(src,false); work=fileparts(f);
+    h = load_system(f); owner=onCleanup(@()close_system(h,0)); name = get_param(h,'Name');
     fprintf('\n=== %s ===\n', m);
 
     % ---- graph fidelity ----
@@ -55,6 +51,6 @@ for i = 1:numel(models)
             fprintf('   %-24s %7.1fs  %s\n', t.strategy, t.seconds, t.reason);
         end
     end
-    bdclose('all'); delete(cw);
+    clear owner cw
 end
 end

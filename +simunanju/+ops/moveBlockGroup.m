@@ -35,6 +35,10 @@ for k=1:numel(handles)
     end
 end
 boundary=captureBoundary(handles,srcSys,names);
+boundary.before=captureWiring(srcSys);
+if ~isModel(srcSys) && strcmp(get_param(srcSys,'Parent'),destSys)
+    boundary.parentBefore=captureWiring(destSys);
+end
 removePortExternalLines(boundary,srcSys);
 % Programmatic deletion leaves branch segments of a shared net dangling; the
 % editor heals them, delete_block does not. Capture what was already orphaned
@@ -83,6 +87,7 @@ for k=1:numel(handles)
         l=get_param(ph.Outport(p),'Line');
         if l<=0, continue; end
         for sg=segmentsOf(lineRoot(l))'
+            if any(get_param(sg,'LineChildren')>0),continue;end
             dps=get_param(sg,'DstPortHandle');
             for dp=reshape(dps,1,[])
                 if dp<=0, continue; end
@@ -188,6 +193,7 @@ if l<=0
     return
 end
 for sg=segmentsOf(lineRoot(l))'
+    if any(get_param(sg,'LineChildren')>0),continue;end
     dps=get_param(sg,'DstPortHandle');
     for dp=reshape(dps,1,[])
         if dp<=0, continue; end

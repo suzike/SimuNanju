@@ -19,7 +19,8 @@ h=oneHandle(blocks); ph=get_param(h,'PortHandles');
 if isempty(ph.Inport)
     error('simunanju:remove:NoInput','The selected block has no input port.');
 end
-p=choosePort(ph.Inport,opts.Port,'输入');
+p=connectedPort(ph.Inport,opts.Port,'输入');
+if isempty(p),report=[];return;end
 if get_param(ph.Inport(p),'Line')<=0
     error('simunanju:remove:NoSignal','The selected input has no signal.');
 end
@@ -39,7 +40,7 @@ if isscalar(sp)&&sp>0
             if ~isempty(idx)
                 signals=splitSignals(string(get_param(srcBlock,'OutputSignals')));
                 origSignals=string(get_param(srcBlock,'OutputSignals'));
-                snapshot=simunanju.ops.graphicalSnapshot(model);
+                snapshot=simunanju.ops.graphicalSnapshot(get_param(h,'Parent'));
                 delete_line(root);
                 keep=signals([1:idx-1 idx+1:numel(signals)]);
                 set_param(char(srcBlock),'OutputSignals',char(strjoin(keep,",")));
@@ -61,7 +62,7 @@ if isscalar(sp)&&sp>0
         end
     end
 end
-snapshot=simunanju.ops.graphicalSnapshot(model);
+snapshot=simunanju.ops.graphicalSnapshot(get_param(h,'Parent'));
 report=doRemove(destPath,destIdx,model);
 try
     ctx.push("向后删除信号", ...
@@ -178,35 +179,19 @@ removeUpstream(ph.Inport(destIdx));
     function removeFromAndGoto(fpath)
         if any(visitedVirtual==fpath), return; end
         visitedVirtual(end+1,1)=fpath;
-        tag=string(get_param(char(fpath),'GotoTag'));
-        gotos=find_system(model,'Type','Block','BlockType','Goto');
-        if ischar(gotos), gotos={gotos}; end
-        fromSys=string(get_param(char(fpath),'Parent'));
-        cand=strings(0,1);
-        for q=1:numel(gotos)
-            gp=string(gotos{q});
-            if string(get_param(char(gp),'GotoTag'))~=tag, continue; end
-            gSys=string(get_param(char(gp),'Parent'));
-            try
-                vis=lower(string(get_param(char(gp),'TagVisibility')));
-            catch
-                vis="local";
-            end
-            switch vis
-                case "local"
-                    ok=fromSys==gSys;
-                case "scoped"
-                    ok=fromSys==gSys||startsWith(fromSys,gSys+"/");
-                otherwise
-                    ok=true;
-            end
-            if ok, cand(end+1,1)=gp; end %#ok<AGROW>
-        end
-        if numel(cand)~=1
+        gh=simunanju.analysis.tagPeers(char(fpath));
+        if ~isscalar(gh)
             report.boundaries(end+1,1)="From 标签作用域不唯一: "+fpath;
             return
         end
-        gp=cand(1); gh=getSimulinkBlockHandle(char(gp));
+        gp=string(getfullname(gh));
+        % Other From blocks are real consumers, just like other leaves of a
+        % branched wire. Never cut their common producer when removing one.
+        siblings=simunanju.analysis.tagPeers(gh);
+        if any(siblings~=get_param(char(fpath),'Handle'))
+            delete_block(char(fpath)); report.removedVirtual(end+1,1)=fpath;
+            report.partial=true;return
+        end
         if gh>0
             inp=get_param(gh,'PortHandles').Inport;
             if ~isempty(inp), removeUpstream(inp(1)); end
@@ -252,20 +237,6 @@ try
     if strlength(vc)>0, tf=true; end
 catch
 end
-end
-
-function p=choosePort(ports,requested,label)
-if ~isempty(requested)
-    p=double(requested);
-    if p>=1&&p<=numel(ports), return; end
-end
-open=false(1,numel(ports));
-for k=1:numel(ports), open(k)=get_param(ports(k),'Line')<=0; end
-if sum(open)==1, p=find(open,1); return; end
-if numel(ports)==1, p=1; return; end
-answer=inputdlg({sprintf('选择%s端口（1..%d）：',label,numel(ports))}, ...
-    '删除信号',[1 40],{'1'});
-if isempty(answer), p=1; else, p=str2double(answer{1}); end
 end
 
 function h=oneHandle(blocks)

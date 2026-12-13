@@ -1,6 +1,6 @@
 {
-  "release": "1.5.0",
-  "note": "Frozen from the 1.5.0 default portfolio. The gate fails when a model is worse than this, or when any hard defect appears.",
+  "release": "1.8.0-dev",
+  "note": "Frozen 2026-12-12 from the feedback-lane revision (median defect cost 1.68x human). The gate fails when a model is worse than this, or when any hard defect appears.",
   "models": [
     {
       "model": "slrgex_ccaller.slx",
@@ -33,7 +33,7 @@
         "crossings": 0,
         "bends": 1
       },
-      "defectCostRatio": 1,
+      "defectCostRatio": 1.0,
       "strategy": "fan-trunks"
     },
     {
@@ -48,9 +48,9 @@
         "through": 0,
         "nonOrth": 0,
         "crossings": 5,
-        "bends": 39
+        "bends": 30
       },
-      "defectCostRatio": 2.2571,
+      "defectCostRatio": 2.0,
       "strategy": "fan-trunks"
     },
     {
@@ -67,7 +67,7 @@
         "crossings": 13,
         "bends": 46
       },
-      "defectCostRatio": 6.5217,
+      "defectCostRatio": 6.52,
       "strategy": "port-layers-balanced"
     },
     {
@@ -82,9 +82,9 @@
         "through": 0,
         "nonOrth": 0,
         "crossings": 0,
-        "bends": 8
+        "bends": 7
       },
-      "defectCostRatio": 1.3333,
+      "defectCostRatio": 1.17,
       "strategy": "fan-trunks"
     },
     {
@@ -101,7 +101,7 @@
         "crossings": 0,
         "bends": 8
       },
-      "defectCostRatio": 4,
+      "defectCostRatio": 4.0,
       "strategy": "port-layers"
     },
     {
@@ -115,11 +115,11 @@
         "overlaps": 0,
         "through": 0,
         "nonOrth": 0,
-        "crossings": 10,
-        "bends": 22
+        "crossings": 8,
+        "bends": 24
       },
-      "defectCostRatio": 2.2174,
-      "strategy": "fan-trunks"
+      "defectCostRatio": 1.91,
+      "strategy": "align-ports"
     },
     {
       "model": "slrgex_sf_climate_control.slx",
@@ -132,10 +132,10 @@
         "overlaps": 0,
         "through": 0,
         "nonOrth": 0,
-        "crossings": 9,
-        "bends": 52
+        "crossings": 7,
+        "bends": 53
       },
-      "defectCostRatio": 1.9077,
+      "defectCostRatio": 1.68,
       "strategy": "port-layers"
     },
     {
@@ -150,10 +150,10 @@
         "through": 0,
         "nonOrth": 0,
         "crossings": 0,
-        "bends": 12
+        "bends": 6
       },
-      "defectCostRatio": 1.3333,
-      "strategy": "fan-trunks"
+      "defectCostRatio": 0.67,
+      "strategy": "lane-refine"
     },
     {
       "model": "slrgex_stt_boiler.slx",
@@ -167,10 +167,10 @@
         "through": 0,
         "nonOrth": 0,
         "crossings": 0,
-        "bends": 7
+        "bends": 5
       },
-      "defectCostRatio": 1.1667,
-      "strategy": "fan-trunks"
+      "defectCostRatio": 0.83,
+      "strategy": "terminal-polish"
     },
     {
       "model": "slrgex_vdp.slx",
@@ -183,10 +183,10 @@
         "overlaps": 0,
         "through": 0,
         "nonOrth": 0,
-        "crossings": 4,
+        "crossings": 2,
         "bends": 21
       },
-      "defectCostRatio": 5.3,
+      "defectCostRatio": 3.7,
       "strategy": "port-layers-pitch"
     }
   ]

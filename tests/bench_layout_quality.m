@@ -32,7 +32,8 @@ for c = 1:size(cases,1)
     folder = tempname(char(outDir)); mkdir(folder);
     cleanup = onCleanup(@() rmdirQuiet(folder));
     [~,base,ext] = fileparts(name);
-    dst = fullfile(folder,['snj_bench_' regexprep(base,'[^A-Za-z0-9]','') ext]);
+    [~,token] = fileparts(folder);
+    dst = fullfile(folder,['snj_bench_' token(end-10:end) '_' regexprep(base,'[^A-Za-z0-9]','') ext]);
     copyfile(src,dst); fileattrib(dst,'+w');
     % Data dictionaries are referenced by bare file name, so every .sldd in
     % the model's own folder has to travel with the copy. Missing them reads as
@@ -44,10 +45,11 @@ for c = 1:size(cases,1)
     % Model callbacks may need the demo folder on the path.
     addpath(fileparts(src));
     try
-        h = load_system(dst); model = get_param(h,'Name');
+        h = load_system(dst); sourceGuard = onCleanup(@()close_system(h,0));
+        model = get_param(h,'Name');
         human = simunanju.metrics.layoutMetrics(model);
         if human.numBlocks < 3
-            close_system(h,0); bdclose('all');
+            clear sourceGuard
             fprintf('SKIP %-46s (%d blocks)\n', name, human.numBlocks);
             evidence(end+1) = emptyRow(name,grp,'skip','fewer than 3 blocks'); %#ok<AGROW>
             continue
@@ -55,7 +57,7 @@ for c = 1:size(cases,1)
         % A very large layer would dominate the run; record it as too-large
         % rather than silently spending half an hour on one model.
         if human.numBlocks > 800
-            close_system(h,0); bdclose('all');
+            clear sourceGuard
             fprintf('SKIP %-46s (%d blocks, above the 800-block budget) ', name, human.numBlocks);
             evidence(end+1) = emptyRow(name,grp,'too-large', sprintf('%d blocks', human.numBlocks));
             continue
@@ -66,17 +68,18 @@ for c = 1:size(cases,1)
             x = 20+round(rand*900); y = 20+round(rand*700);
             set_param(blocks{k},'Position',[x y x+w y+ht]);
         end
-        save_system(h,'SaveDirtyReferencedModels','off'); bdclose('all');
-        h = load_system(dst); model = get_param(h,'Name');
+        save_system(h,'SaveDirtyReferencedModels','off'); clear sourceGuard
+        h = load_system(dst); sourceGuard = onCleanup(@()close_system(h,0));
+        model = get_param(h,'Name');
         scatter = simunanju.metrics.layoutMetrics(model);
-        signature = simunanju.layout.diagramSignature(model);
+        [signature,inputGeometry] = simunanju.layout.diagramSignature(model);
         bytes = readBytes(dst);
         tic
         r = simunanju.previewLayout(model,'OutputDir',folder,'OpenPreview',false, ...
             'Mode','auto','ForceReevaluate',true);
         secs = toc;
         if ~r.accepted
-            close_system(h,0); bdclose('all');
+            clear sourceGuard
             fprintf('FAIL %-46s no admissible layout: %s\n', name, r.reason);
             row = emptyRow(name,grp,'no-output',r.reason);
             row.human = human; row.scatter = scatter; row.blocks = human.numBlocks;
@@ -84,21 +87,36 @@ for c = 1:size(cases,1)
             continue
         end
         assert(isequal(bytes,readBytes(dst)),'%s: source modified.',name);
-        preview = load_system(r.file);
+        preview = load_system(r.file); previewGuard = onCleanup(@()close_system(preview,0));
         assert(isequaln(signature,simunanju.layout.diagramSignature(r.previewScope)), ...
             '%s: semantics changed.',name);
-        a = r.metrics;
-        close_system(preview,0); bdclose('all');
+        [~,goalGeometry]=simunanju.layout.diagramSignature(r.previewScope);
+        clear previewGuard
+        % Score the result a menu user gets, not the scratch diagram. A
+        % branch can be re-routed during writeback even if both ends match.
+        ctx=simunanju.Context(model); st=ctx.undoStack(); depth=st.depth();
+        applied=simunanju.applyLayoutInPlace(r,ctx);
+        [s1,g1]=simunanju.layout.diagramSignature(model);
+        assert(isequaln(s1,signature)&&isequaln(g1,goalGeometry), ...
+            '%s: live writeback differs from the verified preview.',name);
+        a=simunanju.metrics.layoutMetrics(model);
+        assert(applied.undo && st.depth()==depth+1,'%s: expected one layout undo.',name);
+        st.undo(); [su,gu]=simunanju.layout.diagramSignature(model);
+        assert(isequaln(su,signature)&&isequaln(gu,inputGeometry)&&isequal(bytes,readBytes(dst)), ...
+            '%s: undo or the on-disk input did not match the baseline.',name);
+        clear sourceGuard
         gap = gapToHuman(human,a);
-        fprintf('%-46s %4db  cross %5d|%5d|%5d  thru %3d|%3d|%3d  bend %5d|%5d|%5d  aspect %4.1f|%4.1f  %5.1fs  %s\n', ...
+        fprintf('%-46s %4db  cross %5d|%5d|%5d  thru %3d|%3d|%3d  bend %5d|%5d|%5d  split %2d|%2d|%2d  gap %4d|%4d  aspect %4.1f|%4.1f  %5.1fs  %s\n', ...
             name, a.numBlocks, human.numCrossings, scatter.numCrossings, a.numCrossings, ...
             human.numLinesCrossingBlocks, scatter.numLinesCrossingBlocks, a.numLinesCrossingBlocks, ...
-            human.numBends, scatter.numBends, a.numBends, human.aspectRatio, a.aspectRatio, secs, r.strategy);
+            human.numBends, scatter.numBends, a.numBends, ...
+            human.numFarSplitPoints, scatter.numFarSplitPoints, a.numFarSplitPoints, ...
+            human.maxVerticalGap, a.maxVerticalGap, human.aspectRatio, a.aspectRatio, secs, r.strategy);
         evidence(end+1) = struct('model',name,'group',grp,'blocks',a.numBlocks, ...
             'human',human,'scatter',scatter,'after',a,'strategy',r.strategy, ...
             'elapsed',secs,'gap',gap,'status','ok','note',''); %#ok<AGROW>
     catch ME
-        bdclose('all');
+        clear previewGuard sourceGuard
         fprintf('ERROR %-44s %s\n', name, ME.message);
         row = emptyRow(name,grp,'error',ME.message);
         evidence(end+1) = row; %#ok<AGROW>
@@ -193,6 +211,30 @@ fprintf('models with zero through-block: %d/%d\n', ...
     nnz(arrayfun(@(e) e.after.numLinesCrossingBlocks==0, ok)), numel(ok));
 fprintf('models with zero overlaps: %d/%d\n', ...
     nnz(arrayfun(@(e) e.after.numBlockOverlaps==0, ok)), numel(ok));
+fprintf('models with zero far split points: %d/%d\n', ...
+    nnz(arrayfun(@(e) e.after.numFarSplitPoints==0, ok)), numel(ok));
+fprintf('median vertical gap human|after: %.0f|%.0f px\n', ...
+    median(arrayfun(@(e) e.human.maxVerticalGap, ok)), ...
+    median(arrayfun(@(e) e.after.maxVerticalGap, ok)));
+% Supplementary readability metrics. A violation is a
+% readability lead, not a gate failure; the counts make progress visible.
+inv = {'numAntiClockwiseEdges','numBulges','numTopPortClaws', ...
+    'numEastWestPortsOffGrid','numSplitPointsBeyond80','numStackingStacks', ...
+    'numSelfCrossingFeedbackLoops'};
+fprintf('Readability issues human|after:');
+for k = 1:numel(inv)
+    fprintf(' %s %d|%d', inv{k}, ...
+        nnz(arrayfun(@(e) fieldOr(e.human,inv{k})>0, ok)), ...
+        nnz(arrayfun(@(e) fieldOr(e.after,inv{k})>0, ok)));
+end
+fprintf('\n');
+fprintf('too-close line length median human|after: %.0f|%.0f px\n', ...
+    median(arrayfun(@(e) fieldOr(e.human,'totalTooSmallLineLineDistance'), ok)), ...
+    median(arrayfun(@(e) fieldOr(e.after,'totalTooSmallLineLineDistance'), ok)));
+end
+
+function v = fieldOr(s,name)
+v = 0; if isstruct(s) && isfield(s,name) && isnumeric(s.(name)) && isscalar(s.(name)), v = s.(name); end
 end
 
 function row = emptyRow(name,grp,status,note)

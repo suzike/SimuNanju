@@ -35,6 +35,7 @@ for k=1:numel(handles)
         dd=struct('path',{},'idx',{},'pts',{},'name',{});
         if lj>0
             for sg=segmentsOf(lineRoot(lj))'
+                if any(get_param(sg,'LineChildren')>0),continue;end
                 dps=get_param(sg,'DstPortHandle');
                 for dp=reshape(dps,1,[])
                     if dp<=0, continue; end

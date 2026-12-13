@@ -9,14 +9,31 @@ here=fileparts(mfilename('fullpath')); addpath(fileparts(here));
 if strlength(fixture)==0
     fixture=string(fullfile(here,'..','artifacts','r2023b','tpffb85edd_b61c_4ac3_8b1f_26f90627405c','snj_replay_f90627405c.slx'));
 end
-assert(isfile(fixture),'Frozen fixture missing: %s',fixture);
+[~,tag]=fileparts(tempname); work=fullfile(tempdir,['snj_cmp_' tag]);
+[ok,msg,id]=mkdir(work);assert(ok && isempty(id),'%s',msg);
+cleanup=onCleanup(@() cleanupAll(work));
+if ~isfile(fixture) && nargin==0
+    [model,~]=make_complex_fixture(work,24); fixture=string(get_param(model,'FileName'));close_system(model,0);
+end
+assert(isfile(fixture),'Missing fixture: %s',fixture);
 previewAuto=string(fullfile(here,'..','artifacts','layout-pair-r2023b','tp3ce11fd3_2299_443f_9d46_3d9df17ccc2a','snj_preview_da9b78e86867.slx'));
 previewRefine=string(fullfile(here,'..','artifacts','layout-pair-r2023b','tpd8fee1d7_f463_4fe9_b7e7_514c8e9f2b09','snj_preview_210e55572c51.slx'));
-assert(isfile(previewAuto)&&isfile(previewRefine),'Accepted preview copies missing.');
-[~,tag]=fileparts(tempname); work=fullfile(tempdir,['snj_cmp_' tag]); assert(mkdir(work));
-cleanup=onCleanup(@() cleanupAll(work)); %#ok<NASGU>
-src=fullfile(work,'snj_cmp_src.slx'); cand=fullfile(work,'snj_cmp_cand.slx');
-ref=fullfile(work,'snj_cmp_ref.slx'); mut=fullfile(work,'snj_cmp_mut.slx');
+if ~isfile(previewAuto) || ~isfile(previewRefine)
+    [input,files]=diagnosticCopy(fixture,false); %#ok<ASGLU>
+    h=load_system(input); owner=onCleanup(@()close_system(h,0));
+    sc=[getfullname(h) '/Tracking/ChannelBank'];
+    args={'OutputDir',work,'ForceReevaluate',true,'OpenPreview',false};
+    % Preserving the old wiring on this scatter increases the crossings.
+    % Exercise the routed candidate, with the identical admission gate.
+    a=simunanju.previewLayout(sc,args{:},'Mode','auto','Strategies',"channel-routed");
+    b=simunanju.previewLayout(sc,args{:},'Mode','refine','Strategies',"refine-routing");
+    assert(a.accepted && b.accepted && a.stability.verified && b.stability.verified, ...
+        'Expected two verified layouts. Auto: %s. Refine: %s.',a.reason,b.reason);
+    previewAuto=a.file;previewRefine=b.file;clear owner files
+end
+base=['snj_cmp_' tag(end-11:end)];
+src=fullfile(work,[base '_src.slx']); cand=fullfile(work,[base '_cand.slx']);
+ref=fullfile(work,[base '_ref.slx']); mut=fullfile(work,[base '_mut.slx']);
 copyfile(fixture,src); copyfile(previewAuto,cand); copyfile(previewRefine,ref); copyfile(fixture,mut);
 srcBytes=readBytes(src); srcHash=Simulink.getFileChecksum(src);
 sModel=load_system(src); cModel=load_system(cand); rModel=load_system(ref);
@@ -105,7 +122,7 @@ function cleanupAll(work)
 names=cellstr(string(find_system('type','block_diagram')));
 for k=1:numel(names)
     f=get_param(names{k},'FileName');
-    if ~isempty(f) && startsWith(f,work), close_system(names{k},0); end
+    if ~isempty(f) && startsWith(f,[work filesep]), close_system(names{k},0); end
 end
 rmdir(work,'s');
 end

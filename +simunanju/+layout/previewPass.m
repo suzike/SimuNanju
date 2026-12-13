@@ -60,17 +60,26 @@ while ~strcmp(cur,root)
 end
 suffix = scope(numel(root)+1:end);
 sourceChecksum = Simulink.getFileChecksum(file);
-[originalSemantic,originalGeometry] = simunanju.layout.diagramSignature(scope);
+% Compare an unseeded routing polish with the actual source tree, not a
+% second fingerprint of the freshly loaded trial. This also catches any
+% branch changes introduced by loading the renamed copy.
+sourceBranches=[];
+if any(ismember(policy.modes,["fan-two-sided","quiet-channels","joint-terminals"]))
+    [originalSemantic,originalGeometry,sourceBranches]=simunanju.layout.diagramSignature(scope);
+else
+    [originalSemantic,originalGeometry]=simunanju.layout.diagramSignature(scope);
+end
 baseline = simunanju.metrics.layoutMetrics(scope);
 report = struct('source',file,'scope',scope,'release',version('-release'),'accepted',false,'cancelled',false, ...
     'kind','full-model','mode',policy.mode,'selection',policy.requested,'eligibleBlocks',policy.names, ...
     'excludedBlocks',policy.excluded,'restricted',policy.restricted,'optimizeBlockHeights',policy.optimizeHeight, ...
-    'styleChanged',false,'reason','','strategy','','baseline',baseline,'metrics',baseline,'file','','previewScope','', ...
+    'styleChanged',false,'routingOnly',false,'reason','','strategy','','baseline',baseline,'metrics',baseline,'file','','previewScope','', ...
     'trials',struct('strategy',{},'accepted',{},'reason',{},'metrics',{},'seconds',{},'errorId',{}));
 if isempty(policy.names)
     report.reason='当前作用范围没有可处理的块；未发布副本。'; return
 end
 contract=struct('semantic',originalSemantic,'geometry',originalGeometry,'policy',policy,'style',style,'names',names);
+contract.sourceBranches=sourceBranches;
 [contract.sourceStyle,contract.expectedStyle]=simunanju.layout.styleSnapshot(scope,names,style);
 contract.wantsStyle=~isequaln(contract.sourceStyle,contract.expectedStyle);
 if policy.restricted,contract.fixed=simunanju.layout.selectionGuard(scope,names);end
@@ -106,22 +115,99 @@ cleanRun = onCleanup(@() cleanScratch(trialFile,runDir));
 finalFile = fullfile(outDir,[modelName '.slx']);
 assert(~isfile(finalFile),'simunanju:preview:Collision','Output already exists.');
 bestKey = []; modes = policy.modes;
-% Recognise a channel bank once, without writing, so five inapplicable
-% strategies do not each pay for a model copy and load.
-try
-    bankOk=simunanju.layout.channelLanes(scope,struct('Probe',true));
-catch
-    bankOk=false;
-end
+% Do not walk the channel bank for a scope that never runs those candidates.
 bankModes=["channel-lanes","channel-keep-fit","channel-routed","channel-fit","channel-branches"];
+bankOk=false;
+if any(ismember(modes,bankModes))
+    try
+        bankOk=simunanju.layout.channelLanes(scope,struct('Probe',true));
+    catch
+        bankOk=false;
+    end
+end
+if any(modes=="virtual-flow") && ~policy.restricted
+    g=simunanju.layout.buildGraph(scope);
+    contract.links=simunanju.layout.virtualLinks(g);
+    % Use relative names rather than assuming the copy enumerates blocks identically.
+    contract.linkNames=extractAfter(string(g.blocks(:)),strlength(scope)+1);
+end
 for i = 1:numel(modes)
     mode=modes(i); notify(opts,i-1,numel(modes),mode);
     if cancelled(opts), report.cancelled=true; break; end
     t=tic;
     inputFile=file; expectedChecksum=sourceChecksum; seed=baseline; seedName='原图';
-    if ismember(mode,["best-local","fan-trunks"]) && ~isempty(bestKey)
+    if mode=="terminal-polish" && ~isempty(bestKey)
+        % Don't alter the trajectory of the multi-sweep solver. A locally
+        % improved *intermediate* seed can prevent a much better later sweep.
+        % Try this only on a layer for which no normal candidate has won.
+        report.trials(end+1)=struct('strategy',char(mode),'accepted',false, ...
+            'reason','本轮已有更优排布；在布局稳定后再局部拉直。','metrics',[],'seconds',0,'errorId','');
+        continue
+    end
+    if ismember(mode,["best-local","fan-trunks","fan-two-sided","quiet-channels","joint-terminals"]) && ~isempty(bestKey)
         inputFile=fullfile(runDir,'winner.slx'); expectedChecksum=Simulink.getFileChecksum(inputFile);
         seed=report.metrics; seedName=report.strategy;
+    end
+    % Both refine trials start from the same source (not the best-so-far).
+    % With no overlapping pair the repair search cannot move anything; its
+    % only operation, straightenDetours, was already tried by refine-routing.
+    % A standalone refine-overlaps must still get its chance to shorten wires.
+    % Metrics allow 0.5 px; the repair loop uses strict rectangle intersection.
+    if mode=="refine-overlaps" && seed.numBlockOverlaps==0 && any(modes(1:i-1)=="refine-routing") && ...
+            size(originalGeometry.positions,1)==seed.numBlocks && ...
+            all(originalGeometry.positions==fix(originalGeometry.positions),'all')
+        report.trials(end+1)=struct('strategy',char(mode),'accepted',false, ...
+            'reason','没有重叠，已在 refine-routing 检查过同一组绕线。','metrics',[],'seconds',toc(t),'errorId','');
+        continue
+    end
+    if mode=="fan-trunks" && seed.numBranchPoints==0
+        report.trials(end+1)=struct('strategy',char(mode),'accepted',false, ...
+            'reason','当前候选没有分支，不需要重建扇出干线。','metrics',[],'seconds',toc(t),'errorId','');
+        continue
+    end
+    if mode=="fan-two-sided" && (seed.numBlocks>200 || seed.numSignalLines>512 || ...
+            seed.numCrossings==0 || seed.numBranchPoints==0 || ...
+            seed.numBlockOverlaps>0 || seed.numNonOrthogonalSegments>0 || seed.numLinesCrossingBlocks>0)
+        report.trials(end+1)=struct('strategy',char(mode),'accepted',false, ...
+            'reason','双侧布线仅处理无重叠、无穿块、全正交且存在交叉的分支图。','metrics',[],'seconds',toc(t),'errorId','');
+        continue
+    end
+    if ismember(mode,["sift","sift-ports","port-chains","port-chains-by-signal","terminal-polish","feedback-lanes","tight-rows","fan-two-sided","virtual-flow","quiet-channels","joint-terminals"]) && policy.restricted
+        report.trials(end+1)=struct('strategy',char(mode),'accepted',false, ...
+            'reason','此排序器需要完整图层；不修改选区外的几何。','metrics',[],'seconds',toc(t),'errorId','');
+        continue
+    end
+    if mode=="virtual-flow" && isempty(contract.links.tags) && isempty(contract.links.bus)
+        report.trials(end+1)=struct('strategy',char(mode),'accepted',false, ...
+            'reason','未找到可确认的本层标签或具名总线关系。','metrics',[],'seconds',toc(t),'errorId','');
+        continue
+    end
+    if mode=="joint-terminals" && (seed.numBlocks<3 || seed.numBlocks>120 || seed.numSignalLines>240 || ...
+            seed.numCrossings==0 || seed.numBlockOverlaps || seed.numLinesCrossingBlocks || ...
+            seed.numNonOrthogonalSegments || ~isfinite(seed.numSelfCrossingFeedbackLoops))
+        report.trials(end+1)=struct('strategy',char(mode),'accepted',false, ...
+            'reason','端点联合排布仅处理预算内、有交叉且无重叠、穿块或斜线的完整图层。','metrics',[],'seconds',toc(t),'errorId','');
+        continue
+    end
+    if mode=="quiet-channels" && (seed.numBlocks>200 || seed.numSignalLines>320 || ...
+            seed.numBlockOverlaps>0 || seed.numLinesCrossingBlocks>0 || ...
+            seed.numNonOrthogonalSegments>0 || (seed.numCrossings==0 && seed.totalTooSmallLineLineDistance==0))
+        report.trials(end+1)=struct('strategy',char(mode),'accepted',false, ...
+            'reason','无需通道调整，或当前图尚有重叠、穿块或斜线。','metrics',[],'seconds',toc(t),'errorId','');
+        continue
+    end
+    if mode=="terminal-polish" && seed.numBends==0 && seed.numBranchPoints==0
+        report.trials(end+1)=struct('strategy',char(mode),'accepted',false, ...
+            'reason','无折弯和分叉，不需要局部拉直。','metrics',[],'seconds',toc(t),'errorId','');
+        continue
+    end
+    if ismember(mode,["port-chains","port-chains-by-signal"])
+        [fits,why]=simunanju.layout.portChainOrder(scope,struct('Probe',true,'BySignal',mode=="port-chains-by-signal"));
+        if ~fits
+            report.trials(end+1)=struct('strategy',char(mode),'accepted',false, ...
+                'reason',['不适用：' char(why)],'metrics',[],'seconds',toc(t),'errorId','');
+            continue
+        end
     end
     if ismember(mode,bankModes) && ~bankOk
         report.trials(end+1)=struct('strategy',char(mode),'accepted',false, ...
@@ -136,6 +222,7 @@ for i = 1:numel(modes)
     [ok,msg]=copyfile(inputFile,trialFile); assert(ok,'simunanju:preview:Copy','%s',msg);
     assert(strcmp(expectedChecksum,Simulink.getFileChecksum(trialFile)), ...
         'simunanju:preview:SourceMismatch','基线文件在复制过程中发生改变；没有发布副本。');
+    contract.fromWinner=~isempty(bestKey);
     trial=measureTrial(trialFile,modelName,suffix,mode,opts,contract,baseline,seed,bestKey);
     if mode=="best-local", trial.reason=[seedName ' → 局部修整：' trial.reason]; end
     if mode=="fan-trunks", trial.reason=[seedName ' → 扇出干线：' trial.reason]; end
@@ -145,6 +232,9 @@ for i = 1:numel(modes)
         key=simunanju.metrics.rankingKey(baseline,v);
         if better(key,bestKey)
             [ok,msg]=copyfile(trialFile,fullfile(runDir,'winner.slx')); assert(ok,'simunanju:preview:Copy','%s',msg);
+            % A polishing strategy can inherit a placement from this sweep.
+            report.routingOnly=ismember(mode,["quiet-channels","fan-two-sided"]) && ...
+                (~contract.fromWinner || report.routingOnly);
             bestKey=key; report.metrics=v; report.strategy=char(mode);
         end
     end
@@ -184,7 +274,19 @@ probe=load_system(file); sanitizeCallbacks(probe); cleanup=onCleanup(@() closeOw
 % published. Re-reading them here is redundant; the judge re-checks after edits.
 % Isolate failures in optional algorithms, not failures to establish the baseline.
 try
-    if mode=="axis-flow"
+    if mode=="terminal-polish"
+        c.polishSeed=seed;
+        [changed,applyNote]=simunanju.layout.tidyTerminals(scope);
+        if ~changed,trial.reason=applyNote;return;end
+    elseif mode=="feedback-lanes"
+        fb=simunanju.layout.routeFeedbackLeaves(scope);
+        if fb.changed==0,trial.reason='不适用：没有可安全下移的反馈网络';return;end
+        changed=true; applyNote=sprintf('反馈环下移 %d 条（回退 %d）',fb.changed,fb.reverted);
+    elseif ismember(mode,["port-chains","port-chains-by-signal"])
+        opt.BySignal=(mode=="port-chains-by-signal");
+        [changed,applyNote]=simunanju.layout.portChainOrder(scope,opt);
+        if ~changed, trial.reason=char(applyNote); return; end
+    elseif mode=="axis-flow"
         [applicable,note]=simunanju.layout.layoutAlongFlow(scope,c.names,opt);
         if ~applicable,trial.reason=['不适用：' note];return;end
     elseif startsWith(mode,"selection-")
@@ -196,6 +298,24 @@ try
         simunanju.layout.fitPortHeights(scope,c.names);
     elseif mode=="style-only"
         if ~c.wantsStyle, trial.reason='没有需要改变的样式';return;end
+    elseif mode=="virtual-flow"
+        opt.links=c.links; opt.linkNames=c.linkNames;
+        applyNote=applyCandidate(scope,mode,opt,c.policy.restricted);
+    elseif ismember(mode,["fan-two-sided","quiet-channels","joint-terminals"])
+        if c.fromWinner
+            [~,c.seedGeometry,c.seedBranches]=simunanju.layout.diagramSignature(scope);
+        else
+            c.seedGeometry=c.geometry; c.seedBranches=c.sourceBranches;
+        end
+        c.polishSeed=seed;
+        if mode=="joint-terminals"
+            [changed,applyNote]=simunanju.layout.jointTerminals(scope,opt.IsCancelled);
+        elseif mode=="quiet-channels"
+            [changed,applyNote]=simunanju.layout.quietChannels(scope,opt.IsCancelled);
+        else
+            [changed,applyNote]=simunanju.layout.routeTwoSidedFans(scope,opt.IsCancelled);
+        end
+        if ~changed,trial.reason=applyNote;return;end
     elseif mode=="fan-trunks"
         [~,c.seedGeometry]=simunanju.layout.diagramSignature(scope);
         if c.policy.restricted, allowed=c.names; else, allowed=strings(0,1); end
@@ -241,7 +361,7 @@ try
             simunanju.layout.routeTerminalSegments(scope,allowance,opt.IsCancelled);
         end
     else
-        applyNote=applyCandidate(scope,mode,opt);
+        applyNote=applyCandidate(scope,mode,opt,c.policy.restricted);
     end
     if c.wantsStyle, simunanju.layout.applyLayoutStyle(scope,c.names,c.style); end
 catch ME
@@ -265,25 +385,49 @@ end
 save_system(probe,file,'SaveDirtyReferencedModels','off'); clear cleanup
 probe=load_system(file); sanitizeCallbacks(probe); cleanup=onCleanup(@() closeOwned(probe));
 [trial.accepted,trial.reason,trial.metrics]=judge(scope,mode,opt,c,baseline);
+if ~isempty(applyNote), trial.reason=[char(applyNote) '；' trial.reason]; end
 end
 
 function [ok,why,q]=judge(scope,mode,opt,c,baseline)
 ok=false; q=[];
-[sem,geo]=simunanju.layout.diagramSignature(scope);
+protectTree=ismember(mode,["fan-two-sided","quiet-channels","joint-terminals"]);
+if protectTree
+    [sem,geo,branches]=simunanju.layout.diagramSignature(scope);
+    if ~isequal(branches,c.seedBranches) || ~isequal(geo.orientations,c.seedGeometry.orientations)
+        why='拒绝：走线改变了分支归属或块方向'; return
+    end
+else
+    [sem,geo]=simunanju.layout.diagramSignature(scope);
+end
 if ~isequaln(sem,c.semantic), why='拒绝：连接、信号元数据或块行为参数发生变化'; return; end
 if c.policy.restricted && ~isequaln(simunanju.layout.selectionGuard(scope,c.names),c.fixed)
     why='拒绝：选区外的块、注释或固定信号段发生变化'; return
 end
-% A routing-only polish starts from the current best layout; compare its block
-% geometry to that seed, not to the untouched source diagram.
-if mode=="fan-trunks", before=c.seedGeometry; else, before=c.geometry; end
+% Compare local changes with the seed actually being polished, including
+% any earlier placement in this sweep, not just the original input.
+if protectTree || mode=="fan-trunks", before=c.seedGeometry; else, before=c.geometry; end
 [placed,why]=simunanju.layout.validatePlacement(mode,before,geo,sem,c.policy,opt);
 if ~placed,why=['拒绝：' why]; return;end
 if ~isequaln(simunanju.layout.styleSnapshot(scope),c.expectedStyle)
     why='拒绝：显示样式与源图上预先计算的目标不符';return
 end
 q=simunanju.metrics.layoutMetrics(scope);
-[ok,why]=simunanju.metrics.qualityGate(baseline,q);
+[ok,why]=simunanju.metrics.qualityGate(baseline,q,mode);
+if ok && protectTree && c.fromWinner
+    % When a previous winner seeded the polish, protect that layout too.
+    [ok,why]=simunanju.metrics.qualityGate(c.polishSeed,q,mode);
+end
+if ok && mode=="terminal-polish"
+    % A polish competes with the ALREADY ACCEPTED seed, not merely with the
+    % scatter. Never trade a crossing, bend, or more whitespace for a shorter spur.
+    strict={'numBlockOverlaps','numLinesCrossingBlocks','numNonOrthogonalSegments','numCrossings','numBends'};
+    if any(cellfun(@(f)q.(f)>c.polishSeed.(f),strict)) || ...
+            q.totalLineLength>c.polishSeed.totalLineLength+1e-8 || q.layoutArea>c.polishSeed.layoutArea
+        ok=false; why='局部拉直使已选布局退步；保留已选结果';
+    else
+        [ok,why]=simunanju.metrics.qualityGate(c.polishSeed,q);
+    end
+end
 if ~ok && mode=="style-only" && c.wantsStyle && isequaln(geo,c.geometry) && strcmp(why,'no measurable improvement')
     ok=true; why='仅应用所请求的外观；几何、连接与参数未变';
 end
@@ -302,7 +446,7 @@ function tf=cancelled(opts)
 tf=~isempty(opts.IsCancelled) && opts.IsCancelled();
 end
 
-function note = applyCandidate(scope,mode,opt)
+function note = applyCandidate(scope,mode,opt,restricted)
 % Runs only against a disposable fresh file; do not use on a caller's model.
 % note describes a graphical normalisation the candidate applied, so the user
 % is told why block icons changed; empty when nothing was mirrored.
@@ -364,7 +508,7 @@ if ~ismember(mode,["route-only","align-ports"])
     % right-facing ports cannot be joined without a loop at any x ordering, so
     % mirror it before the column layout. Graphical only: port numbers,
     % parameters and connectivity are untouched.
-    if ismember(mode,["port-layers","port-layers-balanced","port-layers-pitch","anchored-columns"])
+    if ismember(mode,["port-layers","port-layers-balanced","port-layers-pitch","anchored-columns","components","sift","sift-ports","virtual-flow"])
         [flipped,unflip]=simunanju.layout.normalizeOrientation(scope); %#ok<ASGLU>
         if flipped>0
             note=sprintf('已镜像 %d 个反向块（仅图形方向，端口与连接不变）',flipped);
@@ -373,17 +517,60 @@ if ~ismember(mode,["route-only","align-ports"])
     % Two placement rounds at most: the first may discover that some blocks
     % need a coarser port pitch, and a height change invalidates the geometry
     % the solver produced, so the solve is repeated once with the new sizes.
+    % Areas frame groups the user made. Moving blocks without them leaves the
+    % frame behind as a big empty rectangle, which is what a laid-out copy looks
+    % like when the annotation stays put. Membership is recorded on the input
+    % state, before any coordinate is written.
+    areaState = simunanju.layout.followAnnotations(scope,[],~restricted);
     for attempt = 1:2
         g = simunanju.layout.buildGraph(scope); n = numel(g.blocks);
         if n == 0, break; end
         pos = cell2mat(cellfun(@(p) get_param(p,'Position'),g.blocks(:),'UniformOutput',false));
         roots = g.rootNodes; % all immediate consumers of the diagram's input ports
         org = min(pos(:,1:2),[],1);
-        [xy, linfo] = simunanju.layout.layeredLayout(n,g.sz,g.edges,'HGap',opt.HGap,'VGap',opt.VGap, ...
-            'NIn',g.nIn,'NOut',g.nOut,'InOffset',g.inOffset,'OutOffset',g.outOffset, ...
-            'RootNodes',unique(roots,'stable'),'OrderIterations',opt.OrderIterations, ...
-            'BalanceLayers',mode=="port-layers-balanced", ...
-            'PortRows',string(mode)=="port-layers" || string(mode)=="port-layers-pitch");
+        % The reference packs rows far tighter than Simulink's default spacing, so
+        % 'tight-rows' solves and places port rows with a reduced pitch. Only the
+        % vertical pitch changes: column gaps and block sizes stay as they are.
+        vg = opt.VGap; if mode=="tight-rows", vg = max(16, round(opt.VGap*0.7)); end
+        % Long names overflow their block; widen the column gap in the SOLVE so
+        % the channel routes are built for the final coordinates (shifting
+        % columns afterwards invalidates them).
+        hg = max(opt.HGap,simunanju.layout.labelAllowance(g));
+        if mode == "components"
+            % Independent function groups are solved and routed separately, then
+            % stacked: a global solve interleaves the groups and turns their
+            % separate wires into crossings.
+            solverOpt = struct('HGap',hg,'VGap',opt.VGap, ...
+                'OrderIterations',opt.OrderIterations,'PortRows',true, ...
+                'BalanceLayers',false,'RootNodes',unique(roots,'stable'));
+            [xy, linfo] = simunanju.layout.componentSolver(g, solverOpt);
+        elseif mode=="virtual-flow"
+            [anchorsIn,anchorsOut]=boundaryAnchors(g);
+            [xy,linfo]=simunanju.layout.placeVirtualFlow(g,opt.links,opt.linkNames, ...
+                hg,vg,opt.OrderIterations,anchorsIn,anchorsOut);
+            note=sprintf('辅助排序：%d 对本层标签，%d 条具名总线关系；不创建物理线。', ...
+                size(opt.links.tags,1),size(opt.links.bus,1));
+        else
+            anchorsIn=zeros(0,2); anchorsOut=zeros(0,2);
+            if mode=="sift-ports", [anchorsIn,anchorsOut]=boundaryAnchors(g); end
+            [xy, linfo] = simunanju.layout.layeredLayout(n,g.sz,g.edges,'HGap',hg,'VGap',vg, ...
+                'NIn',g.nIn,'NOut',g.nOut,'InOffset',g.inOffset,'OutOffset',g.outOffset, ...
+                'RootNodes',unique(roots,'stable'),'OrderIterations',opt.OrderIterations, ...
+                'BalanceLayers',mode=="port-layers-balanced", ...
+                'Sift',mode=="sift",'SiftPins',mode=="sift-ports", ...
+                'InputAnchors',anchorsIn,'OutputAnchors',anchorsOut, ...
+                'PortRows',ismember(mode,["port-layers","port-layers-pitch","sift","sift-ports"]));
+        end
+        if linfo.deferredLongEdges>0
+            note=sprintf('%s 长边占位 %d/%d，%d 条长边及其同源网络交由原生路由。', ...
+                note,linfo.dummies,linfo.requestedDummies,linfo.deferredLongEdges);
+        end
+        if isfield(linfo,'orderSearch')
+            os=linfo.orderSearch;
+            diagnostic=sprintf('层序逆序减少 %d（整层求解 %d、重插 %d、预算跳过 %d）；非画布交叉数', ...
+                os.crossingsSaved,os.exactSolves,os.siftPasses,os.budgetSkips);
+            if isempty(note), note=diagnostic; else, note=[note '；' diagnostic]; end
+        end
         xy = round(xy) + org;
         if mode == "anchored-columns"
             % Preserve existing swimlane order while resolving overlaps within each rank.
@@ -400,7 +587,20 @@ if ~ismember(mode,["route-only","align-ports"])
             proposed=[xy(k,:) xy(k,:)+g.sz(k,:)];
             if ~isequal(pos(k,:),proposed), set_param(g.blocks{k},'Position',proposed); end
         end
-        positionPorts(g,xy,opt);
+        simunanju.layout.followAnnotations(scope,areaState);
+        if mode=="tight-rows", portOpt=opt; portOpt.VGap=vg; else, portOpt=opt; end
+        positionPorts(g,xy,portOpt);
+        if mode == "components"
+            % Packing groups and then aligning port blocks can leave a residual
+            % overlap between two groups; the hard gate forbids any overlap.
+            simunanju.layout.separateOverlaps(scope,1);
+        end
+        % From/Goto are feed points, not sources: put each stub next to the block
+        % it serves instead of stacking all of them in layer 0. Their nets get new
+        % geometry, so the channels computed for the old positions are unusable.
+        if simunanju.layout.alignVirtualStubs(scope) > 0
+            linfo = [];
+        end
         routeInfo = [];
         if ~isempty(linfo) && isfield(linfo,'routes')
             rt = linfo.routes;
@@ -448,6 +648,17 @@ end
 % would hit a block is reverted inside the pass.
 if mode ~= "refine-routing" && mode ~= "lane-refine" && mode ~= "deconflict"
     simunanju.layout.routeFeedbackLanes(scope);
+end
+end
+
+function [inputs,outputs]=boundaryAnchors(g)
+% Retain every direct interface peer, not just the first destination on a fan.
+inputs=zeros(0,2); outputs=zeros(0,2);
+for k=1:numel(g.portInfo)
+    a=g.portInfo{k}; [hit,id]=ismember(a.peers,g.blocks); id=id(hit);
+    if isempty(id) || ~isfinite(a.port), continue; end
+    rows=[id(:),repmat(a.port,numel(id),1)];
+    if strcmp(a.kind,'Inport'), inputs=[inputs;rows]; else, outputs=[outputs;rows]; end %#ok<AGROW>
 end
 end
 

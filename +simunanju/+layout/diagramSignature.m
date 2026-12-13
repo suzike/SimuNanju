@@ -1,7 +1,8 @@
-function [semantic, geometry] = diagramSignature(sys)
+function [semantic, geometry, branches] = diagramSignature(sys)
 %DIAGRAMSIGNATURE Compare one editor scope across models without comparing handles.
 % Endpoints are relative block paths + port kind + port number. Preserve the
 % signal tree's metadata, independent of how the router splits empty branches.
+% Optional third result also distinguishes unlabeled branch partitions and depth.
 % Block properties are read in batches, endpoint keys are computed once per
 % port, and behavior-key masks are cached by dialog-field list.
 sys = getfullname(get_param(sys,'Handle')); model = bdroot(sys);
@@ -9,6 +10,7 @@ bs = find_system(sys,'SearchDepth',1,'FollowLinks','off','LookUnderMasks','all',
 bs = sort(bs(~strcmp(bs,sys)));
 lines = find_system(sys,'SearchDepth',1,'FindAll','on','FollowLinks','off','LookUnderMasks','all','Type','line');
 wantGeometry = nargout > 1;
+if nargout>2, branches=strings(numel(lines),1); end
 geometry = struct('positions',zeros(numel(bs),4),'segments',strings(0,1),'orientations',strings(numel(bs),1));
 n = numel(bs);
 types = getParamCell(bs,'BlockType');
@@ -79,8 +81,10 @@ for i = 1:numel(lines)
     if any(targets == -1) || isempty(targets)
         error('simunanju:preview:Dangling','Dangling signal in %s; automatic routing skipped.',sys);
     end
-    root = h;
-    while get_param(root,'LineParent') ~= -1, root = get_param(root,'LineParent'); end
+    root = h; depth=0;
+    while get_param(root,'LineParent') ~= -1
+        root = get_param(root,'LineParent'); depth=depth+1;
+    end
     src = portKey(get_param(root,'SrcPortHandle'),portKeys,sys);
     nm = get_param(h,'Name'); tag = get_param(h,'Tag'); desc = get_param(h,'Description');
     if wantGeometry || ~isempty(nm) || ~isempty(tag) || ~isempty(desc)
@@ -88,6 +92,7 @@ for i = 1:numel(lines)
         if ~isempty(nm) || ~isempty(tag) || ~isempty(desc)
             attrs{end+1,1} = jsonencode({src,cellstr(dest),nm,tag,desc}); %#ok<AGROW>
         end
+        if nargout>2, branches(i)=string(jsonencode({depth,src,cellstr(dest)})); end
         if wantGeometry
             geometry.segments(end+1,1) = string(jsonencode({src,cellstr(dest),get_param(h,'Points')}));
         end
@@ -96,6 +101,7 @@ end
 semantic = struct('blocks',{blocks},'inputs',{wires},'outputs',{ports},'lineMetadata',{sort(string(attrs))}, ...
     'chartMetadata',{sort(chartMeta)});
 if wantGeometry, geometry.segments = sort(geometry.segments); end
+if nargout>2, branches=sort(branches); end
 end
 
 function key=portKey(port,map,sys)

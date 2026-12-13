@@ -13,12 +13,10 @@ for k=1:numel(blocks)
     type=get_param(blocks{k},'BlockType');
     if ~any(strcmp(type,{'Inport','Outport'})), continue; end
     if strcmp(type,'Inport')
-        [down,~]=simunanju.analysis.downstreamBlocks(get_param(blocks{k},'Handle'));
-        names=firstInside(down,scope,blocks{k});
+        names=firstInside(scope,blocks{k},true);
         rows(end+1,:)={'In',get_param(blocks{k},'Name'),strjoin(names,', ')}; %#ok<AGROW>
     else
-        [up,~]=simunanju.analysis.upstreamBlocks(get_param(blocks{k},'Handle'));
-        names=firstInside(up,scope,blocks{k});
+        names=firstInside(scope,blocks{k},false);
         rows(end+1,:)={'Out',get_param(blocks{k},'Name'),strjoin(names,', ')}; %#ok<AGROW>
     end
 end
@@ -40,12 +38,39 @@ close(doc); clear cleanup;
 file=string(file);
 end
 
-function names=firstInside(paths,scope,startBlock)
-names=strings(0,1); skip=string(getfullname(startBlock));
-for k=1:numel(paths)
-    p=string(paths{k});
-    if p==skip||~startsWith(p,string(scope)+"/"), continue; end
-    names(end+1,1)=extractAfter(p,strlength(scope)+1); %#ok<AGROW>
+function names=firstInside(scope,startBlock,forward)
+% Stop at the first consuming/producing block on each path, not every
+% transitive dependency. Keep branches distinct until names are collected.
+queue=get_param(startBlock,'Handle'); seen=[]; names=strings(0,1);
+while ~isempty(queue)
+    h=queue(end);queue(end)=[];
+    if any(seen==h),continue;end
+    seen(end+1)=h; %#ok<AGROW>
+    path=getfullname(h); if ~startsWith(path,[scope '/']),continue;end
+    type=get_param(h,'BlockType');
+    if (forward && strcmp(type,'Goto')) || (~forward && strcmp(type,'From'))
+        peers=simunanju.analysis.tagPeers(h);
+        queue=[queue(:);peers(:)]; %#ok<AGROW>
+        continue
+    end
+    if ~strcmp(path,startBlock) && ~ismember(type,{'Goto','From','Mux','Demux','BusCreator','BusSelector','SignalConversion'})
+        names(end+1,1)=string(path(numel(scope)+2:end)); %#ok<AGROW>
+        continue
+    end
+    ph=get_param(h,'PortHandles');
+    if forward,pins=ph.Outport;else,pins=ph.Inport;end
+    for pin=pins(:).'
+        l=get_param(pin,'Line'); if l<=0,continue;end
+        if forward
+            targets=get_param(l,'DstPortHandle');
+        else
+            while get_param(l,'LineParent')>0,l=get_param(l,'LineParent');end
+            targets=get_param(l,'SrcPortHandle');
+        end
+        for t=reshape(targets(targets>0),1,[])
+            queue(end+1)=get_param(get_param(t,'Parent'),'Handle'); %#ok<AGROW>
+        end
+    end
 end
 names=unique(names,'stable');
 end

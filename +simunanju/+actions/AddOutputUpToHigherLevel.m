@@ -11,9 +11,13 @@ classdef AddOutputUpToHigherLevel < simunanju.actions.Action
             tf=strlength(ctx.SystemPath)>0&&strcmp(get_param(char(ctx.SystemPath),'Type'),'block');
         end
         function run(~,ctx)
-            answer=inputdlg({'新端口/信号名称：'},'向上层引出输出信号',[1 50],{'sig'});
-            if isempty(answer), return; end
-            name=strtrim(string(answer{1}));
+            if isfield(ctx.Options,'Name')
+                name=strtrim(string(ctx.Options.Name));
+            else
+                answer=inputdlg({'新端口/信号名称：'},'向上层引出输出信号',[1 50],{'sig'});
+                if isempty(answer), return; end
+                name=strtrim(string(answer{1}));
+            end
             if strlength(name)==0, name="sig"; end
             source=[];
             sel=ctx.selectedHandles();
@@ -26,8 +30,8 @@ classdef AddOutputUpToHigherLevel < simunanju.actions.Action
                     end
                 end
             end
-            r=simunanju.ops.addOutputUpToHigherLevel(ctx, ...
-                struct('Name',name,'SourceBlock',source));
+            opts=ctx.Options; opts.Name=name; opts.SourceBlock=source;
+            r=simunanju.ops.addOutputUpToHigherLevel(ctx,opts);
             if strlength(r.level)>0
                 fprintf('向上层引出输出信号：%s → %s（%d 个端口块）\n', ...
                     name,r.level,numel(r.blocks));

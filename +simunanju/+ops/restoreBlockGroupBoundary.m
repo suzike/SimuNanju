@@ -1,5 +1,10 @@
 function restoreBlockGroupBoundary(boundary,srcSys)
 %RESTOREBLOCKGROUPBOUNDARY Recreate the original boundary lines inside srcSys.
+if isfield(boundary,'before')
+    restoreWiring(boundary.before);
+    if isfield(boundary,'parentBefore'),restoreWiring(boundary.parentBefore);end
+    return
+end
 preSrc=simunanju.ops.orphanLines(srcSys);
 preParent=simunanju.ops.orphanLines(bdroot(srcSys));
 for k=1:numel(boundary.in)

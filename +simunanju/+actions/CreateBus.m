@@ -8,9 +8,13 @@ classdef CreateBus < simunanju.actions.Action
         end
         function tf=isEnabled(~,ctx), tf=strlength(ctx.SystemPath)>0&&ctx.hasSelection(); end
         function run(~,ctx)
-            answer=inputdlg({'总线名称前缀：'},'创建总线',[1 40],{'Bus'});
-            if isempty(answer), return; end
-            name=strtrim(string(answer{1}));
+            if isfield(ctx.Options,'Name')
+                name=strtrim(string(ctx.Options.Name));
+            else
+                answer=inputdlg({'总线名称前缀：'},'创建总线',[1 40],{'Bus'});
+                if isempty(answer), return; end
+                name=strtrim(string(answer{1}));
+            end
             if strlength(name)==0, name="Bus"; end
             r=simunanju.ops.createBusFromSignals(ctx,ctx.selectedHandles(), ...
                 struct('Name',name));

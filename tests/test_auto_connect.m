@@ -9,6 +9,7 @@ addSub(mdl,'B','sigOut','outB');
 add_block('built-in/Inport',[mdl '/inA'],'Position',[20 100 50 114]);
 add_block('built-in/Outport',[mdl '/outB'],'Position',[500 100 530 114]);
 ctx=simunanju.Context(mdl,{});
+checkSelection(mdl,ctx);
 r=simunanju.ops.autoConnect(ctx,struct('IgnoreCase',false));
 assert(numel(r.added)==3,'Expected three connections, got %d.',numel(r.added));
 assert(get_param(get_param([mdl '/A'],'PortHandles').Inport(1),'Line')>0,'A input is not connected.');
@@ -35,6 +36,41 @@ assert(get_param(get_param([mdl '/A'],'PortHandles').Inport(1),'Line')>0);
 assert(get_param(get_param([mdl '/outB'],'PortHandles').Inport(1),'Line')==-1, ...
     'Selected A connected an unrelated B -> outB pair.');
 fprintf('test_auto_connect: all assertions passed\n');
+end
+
+function checkSelection(mdl,ctx)
+% An inapplicable selection must never turn into an empty-canvas pass.
+a=simunanju.actions.AutoConnect(); st=ctx.undoStack(); depth=st.depth();
+cb=struct('uiObject',get_param(mdl,'Object'));
+assert(a.isEnabled(ctx) && strcmp(a.menuItem(cb).state,'Enabled'));
+for bad={{[mdl '/A'],[mdl '/B']},{[mdl '/A/inA']},{[mdl '/missing']},{-1}}
+    selected=simunanju.Context(mdl,bad{1});
+    assert(~a.isEnabled(selected));
+    mustReject(@()a.run(selected),'simunanju:autoConnect:Selection');
+end
+set_param([mdl '/A'],'Selected','on'); set_param([mdl '/B'],'Selected','on');
+assert(strcmp(a.menuItem(cb).state,'Disabled'));
+mustReject(@()simunanju.dispatch('autoConnect',mdl),'simunanju:dispatch:disabled');
+set_param([mdl '/A'],'Selected','off'); set_param([mdl '/B'],'Selected','off');
+l=add_line(mdl,[40 300;120 300]); set_param(l,'Selected','on');
+assert(strcmp(a.menuItem(cb).state,'Disabled'));
+mustReject(@()simunanju.dispatch('autoConnect',mdl),'simunanju:dispatch:disabled');
+delete_line(l);
+note=Simulink.Annotation(mdl,'not a wiring request');
+set_param(note.Handle,'Selected','on');
+assert(strcmp(a.menuItem(cb).state,'Disabled'));
+mustReject(@()simunanju.dispatch('autoConnect',mdl),'simunanju:dispatch:disabled');
+set_param(note.Handle,'Selected','off');
+assert(isempty(get_param(mdl,'Lines')) && st.depth()==depth && ~st.canRedo());
+end
+
+function mustReject(f,id)
+try
+    f();
+catch ME
+    assert(strcmp(ME.identifier,id),'Unexpected rejection: %s',ME.message); return
+end
+error('test:autoConnect:Accepted','Selection unexpectedly accepted.');
 end
 
 function addSub(mdl,name,inName,outName)

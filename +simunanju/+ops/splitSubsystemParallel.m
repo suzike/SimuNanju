@@ -32,8 +32,14 @@ if strlength(parent)==0
     report=r;
     return
 end
-names=arrayfun(@(h) string(get_param(h,'Name')),handles);
-nName=uniqueName(srcSys,string(opts.Name));
+if ctx.DryRun
+    report=struct('created',"",'sourceSystem',srcSys,'parent',parent,'moved',strings(0,1),'dryRun',true);
+    return
+end
+srcPaths=arrayfun(@(h)string(getfullname(h)),handles);
+nName=uniqueName(srcSys,parent,string(opts.Name));
+original=captureWiring(srcSys);
+originalParent=captureWiring(parent);
 Simulink.BlockDiagram.createSubsystem(handles,'Name',char(nName),'MakeNameUnique','off');
 N=srcSys+"/"+nName;
 if getSimulinkBlockHandle(char(N))<=0
@@ -52,7 +58,8 @@ created=simunanju.ops.applyBlockGroupBoundary(boundary,parent);
 box=simunanju.ops.StateBox(created);
 report=struct('created',Np,'sourceSystem',srcSys,'parent',parent, ...
     'moved',r.moved,'dryRun',false);
-srcPaths=srcSys+"/"+names;
+boundary.original=original;
+boundary.originalParent=originalParent;
 try
     ctx.push("拆分子系统（并行）", ...
         @() undoParallel(Np,srcSys,boundary,box,nPos), ...
@@ -76,7 +83,8 @@ if getSimulinkBlockHandle(char(N))>0
     catch
     end
     simunanju.ops.restoreBlockGroupBoundary(boundary,srcSys);
-    Simulink.BlockDiagram.expandSubsystem(char(N),'CreateArea','off');
+    expandGroupBack(N,boundary.original);
+    restoreWiring(boundary.originalParent);
 end
 end
 
@@ -111,9 +119,9 @@ end
 handles=unique(handles,'stable');
 end
 
-function name=uniqueName(sys,base)
+function name=uniqueName(sys,parent,base)
 name=base; n=1;
-while getSimulinkBlockHandle(sys+"/"+name)>0
+while getSimulinkBlockHandle(sys+"/"+name)>0 || getSimulinkBlockHandle(parent+"/"+name)>0
     name=base+"_"+string(n); n=n+1;
 end
 end

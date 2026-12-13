@@ -16,6 +16,9 @@ classdef MoveInterface < simunanju.actions.Action
             if ~strcmp(get_param(h,'BlockType'),'SubSystem')
                 error('simunanju:interface:NotSubsystem','The selected block is not a subsystem.');
             end
+            if isfield(ctx.Options,'Order')
+                simunanju.ops.moveInterface(ctx,h,ctx.Options);return
+            end
             side=questdlg('重排哪一侧的端口？','移动接口端口','输入端口','输出端口','取消','输入端口');
             if isempty(side)||strcmp(side,'取消'), return; end
             if strcmp(side,'输入端口'), direction="in"; type='Inport';
@@ -27,8 +30,8 @@ classdef MoveInterface < simunanju.actions.Action
                 uiwait(errordlg('该子系统少于两个此类端口。','移动接口端口'));
                 return;
             end
-            names=strings(numel(paths),1);
-            for k=1:numel(paths), names(k)=string(get_param(paths{k},'Name')); end
+            [~,ix]=sort(str2double(get_param(paths,'Port')));
+            names=string(get_param(paths(ix),'Name'));
             order=orderDialog(names);
             if isempty(order), return; end
             r=simunanju.ops.moveInterface(ctx,h,struct('Direction',direction,'Order',order));

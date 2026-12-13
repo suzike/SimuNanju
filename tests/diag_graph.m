@@ -8,12 +8,8 @@ arguments
 end
 demos = fileparts(which(model + ".slx"));
 if isempty(demos), error('model not found'); end
-addpath(demos);
-work = tempname; mkdir(work);
-f = fullfile(work,'g.slx'); copyfile(fullfile(demos, model + ".slx"), f); fileattrib(f,'+w');
-hit = dir(fullfile(demos,'*.sldd'));
-for k = 1:numel(hit), copyfile(fullfile(hit(k).folder,hit(k).name), work); end
-h = load_system(f); name = get_param(h,'Name');
+[f,cw] = diagnosticCopy(fullfile(demos,model + ".slx"),false);
+h = load_system(f); owner=onCleanup(@()close_system(h,0)); name = get_param(h,'Name');
 bs = find_system(name,'SearchDepth',1,'Type','block');
 types = string(get_param(bs,'BlockType'));
 [ u,~,j ] = unique(types); cnt = accumarray(j,1);
@@ -56,5 +52,5 @@ for k = 1:numel(g.blocks)
     end
 end
 fprintf('core inputs fed by a virtual block: %d of %d\n', fedByVirtual, totalIn);
-bdclose('all'); rmdir(work,'s');
+clear owner cw
 end

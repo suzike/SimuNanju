@@ -39,12 +39,46 @@ if isfield(r,'kind') && strcmp(r.kind,'diagram-only')
     fprintf(f,'<p><b>仅图形预览。</b>这里的原图是内存画布的独立图形快照，不包含原工程的仿真配置和工作区；副本不用于替换原工程。</p>');
 end
 fprintf(f,'<h2>同一层的几何指标</h2><table><tr><th>指标</th><th>原图</th><th>副本</th></tr>');
-fields={'numBlocks','numBlockOverlaps','numLinesCrossingBlocks','numNonOrthogonalSegments','numCrossings','numBends','totalLineLength','score'};
-labels={'当前层块数','块重叠对','穿块线段','非正交线段','交叉','折弯','线总长','本工具评分（低为佳）'};
-for k=1:numel(fields), fprintf(f,'<tr><td>%s</td><td>%.5g</td><td>%.5g</td></tr>',labels{k},r.baseline.(fields{k}),r.metrics.(fields{k})); end
-fprintf(f,'</table><h2>候选比较</h2><table><tr><th>策略</th><th>结果</th><th>用时（秒）</th></tr>');
-for k=1:numel(r.trials), t=r.trials(k); fprintf(f,'<tr><td>%s</td><td>%s</td><td>%.3f</td></tr>',esc(t.strategy),esc(t.reason),t.seconds); end
-fprintf(f,'</table><p class="meta">比较基线是同一个输入模型，不是 MoRe；不表示工具间的速度或质量倍数。</p></html>');
+fields={'numBlocks','numBlockOverlaps','numLinesCrossingBlocks','numNonOrthogonalSegments','numCrossings','numBends','totalLineLength','layoutArea','score'};
+labels={'当前层块数','块重叠对','穿块线段','非正交线段','交叉','折弯','线总长（px）','包围盒面积（px²）','本工具评分（低为佳）'};
+for k=1:numel(fields)
+    fprintf(f,'<tr><td>%s</td><td>%s</td><td>%s</td></tr>',labels{k}, ...
+        metricText(r.baseline,fields{k}),metricText(r.metrics,fields{k}));
+end
+% Supplemental readability metrics use the definitions in layoutMetrics.
+more={'numAntiClockwiseEdges','numBulges','numTopPortClaws', ...
+    'numEastWestPortsOffGrid','numSplitPointsBeyond80', ...
+    'totalTooSmallLineLineDistance','numStackingStacks', ...
+    'numSelfCrossingFeedbackLoops','numVerticalGapsAbove40'};
+moreLabels={'反时针三段线','四段 bulge','顶端口 claw','East/West 端口离 5 网格', ...
+    'split 超过 80 px','线距过近总长','阶梯线堆叠','反馈环自交','>40 px 纵向空带'};
+for k=1:numel(more)
+    fprintf(f,'<tr><td>%s</td><td>%s</td><td>%s</td></tr>',esc(moreLabels{k}), ...
+        metricText(r.baseline,more{k}),metricText(r.metrics,more{k}));
+end
+if isfield(r,'stages')
+    fprintf(f,'</table><h2>综合布局过程</h2><p>每一步使用上一次保留的布局。未采用的阶段沿用输入，只有最终结果可写回。</p>');
+    fprintf(f,'<table><tr><th>阶段</th><th>判定</th><th>交叉</th><th>折弯</th><th>过近线长（px）</th><th>用时（秒）</th></tr>');
+    titles={'自动布局','端点联合优化','精修布局'};
+    for k=1:numel(r.stages)
+        t=r.stages(k);
+        if strcmp(t.status,'accepted'), result=['采用 ' t.strategy];
+        elseif strcmp(t.status,'skipped'), result=['跳过：' t.reason];
+        else, result=['保留上一步：' t.reason]; end
+        fprintf(f,'<tr><td>%s</td><td>%s</td><td>%d</td><td>%d</td><td>%s</td><td>%.3f</td></tr>', ...
+            titles{k},esc(result),t.metrics.numCrossings,t.metrics.numBends, ...
+            metricText(t.metrics,'totalTooSmallLineLineDistance'),t.seconds);
+    end
+    fprintf(f,'</table><p class="meta">阶段用时包括各自的稳定性复核，不含最终文字避让、原图写回和画布导出。</p>');
+    if isfield(r,'movedNotes') && r.movedNotes>0
+        fprintf(f,'<p>另平移 %d 处受遮挡的文字标注；重开后已核对文字、尺寸、块位置和各段折点。标注不计入包围盒面积。</p>',r.movedNotes);
+    end
+else
+    fprintf(f,'</table><h2>候选比较</h2><table><tr><th>策略</th><th>结果</th><th>用时（秒）</th></tr>');
+    for k=1:numel(r.trials), t=r.trials(k); fprintf(f,'<tr><td>%s</td><td>%s</td><td>%.3f</td></tr>',esc(t.strategy),esc(t.reason),t.seconds); end
+    fprintf(f,'</table><p class="meta">上表按同一份输入图纸比较。候选用时仅包含该次尝试，不是完整预览耗时。</p>');
+end
+fprintf(f,'</html>');
 end
 function yes=exportDetail(folder)
 % Crop only the exported Simulink pixels; keep both originals unaltered.
@@ -69,4 +103,15 @@ end
 
 function s=esc(value)
 s=char(string(value)); s=strrep(s,'&','&amp;'); s=strrep(s,'<','&lt;'); s=strrep(s,'>','&gt;'); s=strrep(s,'"','&quot;');
+end
+
+function v=metricText(s,name)
+v='未测量';
+if isstruct(s) && isfield(s,name) && isnumeric(s.(name)) && isscalar(s.(name)) && isfinite(s.(name))
+    if strcmp(name,'layoutArea')
+        v=sprintf('%.12g',s.(name));
+    else
+        v=sprintf('%.5g',s.(name));
+    end
+end
 end

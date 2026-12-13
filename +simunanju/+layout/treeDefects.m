@@ -14,19 +14,27 @@ while ~isempty(stack)
         d = diff(Q,1,1);
         n = n + nnz(all(abs(d) > 0.5, 2));
         if ~isempty(BP)
+            % A sub-pixel slant is drawing noise, not a diagonal: Simulink
+            % rounds block positions but port anchors may stay fractional, and
+            % applyRoutes snaps the two ends independently. Classifying such a
+            % segment as oblique made a clean vertical run "pierce" blocks and
+            % rolled the whole tree back to the auto-router.
+            vrt = abs(d(:,1)) <= 0.5;
+            hrz = abs(d(:,2)) <= 0.5;
+            axisAligned = vrt | hrz;
             for b = 1:size(BP,1)
                 lo = BP(b,1:2)+0.5; hi = BP(b,3:4)-0.5;
                 if any(lo >= hi), continue; end
-                for s = 1:size(d,1)
-                    if d(s,1) == 0 || d(s,2) == 0
-                        l = min(Q(s,:),Q(s+1,:)); u = max(Q(s,:),Q(s+1,:));
-                        if all(u > lo & l < hi), n = n + 1; end
-                    else
-                        t1 = (lo-Q(s,:))./d(s,:); t2 = (hi-Q(s,:))./d(s,:);
-                        en = max(0,max(min(t1,t2))); lv = min(1,min(max(t1,t2)));
-                        if en < lv, n = n + 1; end
-                    end
+                l = min(Q(1:end-1,:),Q(2:end,:));
+                u = max(Q(1:end-1,:),Q(2:end,:));
+                hit = axisAligned & all(u > lo & l < hi, 2);
+                j = find(~axisAligned)';
+                if ~isempty(j)
+                    t1 = (lo-Q(j,:))./d(j,:); t2 = (hi-Q(j,:))./d(j,:);
+                    en = max(0,max(min(t1,t2),[],2)); lv = min(1,min(max(t1,t2),[],2));
+                    hit(j) = en < lv;
                 end
+                n = n + nnz(hit);
             end
         end
     end

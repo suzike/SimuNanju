@@ -4,15 +4,17 @@ arguments
     model (1,1) string = "soc_image_rotation"
 end
 src = which(model + ".slx");
-demos = fileparts(src); addpath(demos);
-work = tempname; mkdir(work); cw = onCleanup(@() rmdir(work,'s')); %#ok<NASGU>
-f = fullfile(work,'p.slx'); copyfile(src,f); fileattrib(f,'+w');
+demos = fileparts(src); old=path; pg=onCleanup(@()path(old)); addpath(demos); %#ok<NASGU>
+work = tempname; mkdir(work); cw = onCleanup(@() rmdir(work,'s'));
+[~,tag]=fileparts(work); base=['snj_phase_' tag(end-11:end)];
+assert(~bdIsLoaded(base) && ~bdIsLoaded([base '_out']));
+f = fullfile(work,[base '.slx']); copyfile(src,f); fileattrib(f,'+w');
 dds = dir(fullfile(demos,'*.sldd'));
 for k = 1:numel(dds), copyfile(fullfile(dds(k).folder,dds(k).name), work); end
-f2 = fullfile(work,'q.slx'); copyfile(f,f2);
+f2 = fullfile(work,[base '_out.slx']);
 
 t=tic; h=load_system(f); fprintf('load          %6.2fs\n',toc(t));
-name = get_param(h,'Name');
+owner=onCleanup(@()close_system(h,0));name = get_param(h,'Name');
 t=tic; S=simunanju.metrics.layoutMetrics(name); fprintf('layoutMetrics %6.2fs  (blocks %d lines %d)\n',toc(t),S.numBlocks,S.numSignalLines);
 t=tic; g=simunanju.layout.buildGraph(name); fprintf('buildGraph    %6.2fs  (edges %d)\n',toc(t),size(g.edges,1));
 pos=cell2mat(cellfun(@(p) get_param(p,'Position'),g.blocks(:),'UniformOutput',false));
@@ -23,6 +25,6 @@ t=tic; [xy,info]=simunanju.layout.layeredLayout(numel(g.blocks),g.sz,g.edges, ..
 t=tic; simunanju.layout.rerouteAll(name); fprintf('rerouteAll    %6.2fs\n',toc(t));
 t=tic; simunanju.layout.routeFeedbackLanes(name); fprintf('feedbackLanes %6.2fs\n',toc(t));
 t=tic; save_system(h,f2,'SaveDirtyReferencedModels','off'); fprintf('save_system   %6.2fs\n',toc(t));
-t=tic; close_system(h,0); fprintf('close         %6.2fs\n',toc(t));
-bdclose('all'); rmdir(work,'s');
+t=tic; clear owner; fprintf('close         %6.2fs\n',toc(t));
+clear cw
 end

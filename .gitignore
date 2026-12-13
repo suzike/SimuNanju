@@ -10,6 +10,11 @@ slprj/
 # Preview outputs (generated, not source)
 artifacts/
 
+# Local plugin paths and Windows device-name artifacts
+/.v2c/
+/.video_agent/
+/NUL
+
 # Temp
 *.tmp
 ~$*

@@ -34,6 +34,7 @@ for k=1:numel(handles)
         if l>0
             root=lineRoot(l); spec.lineName=string(get_param(root,'Name'));
             for sg=segmentsOf(root)'
+                if any(get_param(sg,'LineChildren')>0),continue;end
                 dps=get_param(sg,'DstPortHandle');
                 for dp=reshape(dps,1,[])
                     if dp<=0, continue; end

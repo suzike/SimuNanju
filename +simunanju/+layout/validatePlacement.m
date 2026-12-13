@@ -12,9 +12,15 @@ if any(resized & ~ismember(types,simunanju.layout.resizableTypes())),why='不支
 if any(b(:,4)<=b(:,2)),why='出现无效的块高';return;end
 if mode=="refine-height-fit" || mode=="height-fit"
     if any(dx) || any(dy(~resized)),why='块高候选移动了不应移动的块';return;end
+elseif mode=="joint-terminals"
+    movable=ismember(types,["Constant","Ground","Sin","Step","SignalGenerator","From", ...
+        "Terminator","Scope","Display","ToWorkspace"]);
+    if any(resized) || any(~movable & (dx~=0 | dy~=0)) || ~any(dx~=0 | dy~=0)
+        why='只允许平移可用的端点块，不能改变接口、核心块或尺寸';return
+    end
 elseif ismember(mode,["refine-align","selection-align"])
     if any(dx)||any(resized)||any(abs(dy)>opts.RefineMaxShift)||any(dy(ports)),why='微调超过位移上限或改变固定轴/端口';return;end
-elseif ismember(mode,["refine-routing","style-only","selection-route","fan-trunks"])
+elseif ismember(mode,["refine-routing","style-only","selection-route","fan-trunks","feedback-lanes","fan-two-sided","quiet-channels"])
     if ~isequal(a,b),why='仅走线或样式候选移动了块';return;end
 elseif mode=="refine-overlaps" || (strcmp(policy.mode,'refine') && mode=="selection-refine")
     if ~simunanju.layout.retainsPlacement(a,b,find(ports)),why='精修超出固定块、尺寸或 50 像素约束';return;end

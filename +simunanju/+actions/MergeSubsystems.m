@@ -8,10 +8,14 @@ classdef MergeSubsystems < simunanju.actions.Action
         end
         function tf=isEnabled(~,ctx), tf=strlength(ctx.SystemPath)>0&&numel(ctx.selectedHandles())==2; end
         function run(~,ctx)
-            choice=questdlg('合并方向：','合并子系统', ...
-                '第一个并入第二个','第二个并入第一个','取消','第一个并入第二个');
-            if isempty(choice)||strcmp(choice,'取消'), return; end
-            if strcmp(choice,'第一个并入第二个'), into=2; else, into=1; end
+            if isfield(ctx.Options,'IntoIndex')
+                into=ctx.Options.IntoIndex;
+            else
+                choice=questdlg('合并方向：','合并子系统', ...
+                    '第一个并入第二个','第二个并入第一个','取消','第一个并入第二个');
+                if isempty(choice)||strcmp(choice,'取消'), return; end
+                if strcmp(choice,'第一个并入第二个'), into=2; else, into=1; end
+            end
             r=simunanju.ops.mergeSubsystems(ctx,ctx.selectedHandles(),struct('IntoIndex',into));
             fprintf('合并子系统：%s → %s\n',r.source,r.target);
         end

@@ -4,32 +4,23 @@ function diag_layout(models)
 %   - the distribution of bends per line and the extra bends over the
 %     straight-line minimum (orthogonal minimum is 0 if ports share y, else 2)
 %   - how many connected port pairs are within a small dy (alignment opportunity)
-%   - which nets carry the crossings
+% See diag_crossings for per-intersection endpoints and paths.
 arguments
     models (1,:) string = ["slrgex_fuelsys","slrgex_vdp","slrgex_radar_eml", ...
         "slrgex_sf_car","slrgex_sf_climate_control","slrgex_f14"]
 end
 demos=fullfile(matlabroot,'toolbox','rptgenext','rptgenextdemos');
 old=path; pg=onCleanup(@() path(old)); addpath(demos); %#ok<NASGU>
-st=rng; rg=onCleanup(@() rng(st)); %#ok<NASGU>
 for i=1:numel(models)
-    m=char(models(i)); [~,tag]=fileparts(tempname); base=matlab.lang.makeValidName(['snj_dg_' tag]);
-    work=tempname; mkdir(work); cw=onCleanup(@() rmdir(work,'s')); %#ok<NASGU>
-    f=fullfile(work,[base '.slx']); copyfile(fullfile(demos,[m '.slx']),f); fileattrib(f,'+w');
-    if isfile(fullfile(demos,[m '.sldd'])), copyfile(fullfile(demos,[m '.sldd']),work); end
-    h=load_system(f); name=get_param(h,'Name'); rng(7,'twister');
-    bl=find_system(name,'SearchDepth',1,'Type','block');
-    for k=1:numel(bl)
-        p=get_param(bl{k},'Position'); xy=[20+round(rand*900),20+round(rand*700)];
-        set_param(bl{k},'Position',[xy xy+p(3:4)-p(1:2)]);
-    end
-    save_system(h,'SaveDirtyReferencedModels','off'); close_system(h,0);
-    h=load_system(f); name=get_param(h,'Name');
-    r=simunanju.previewLayout(name,'OutputDir',work,'ForceReevaluate',true,'OpenPreview',false);
+    m=char(models(i));
+    [f,cw]=diagnosticCopy(fullfile(demos,[m '.slx']),true);
+    h=load_system(f); owner=onCleanup(@()close_system(h,0));
+    r=simunanju.previewLayout(h,'OutputDir',fileparts(f),'ForceReevaluate',true,'OpenPreview',false);
+    clear owner
     if ~r.accepted
-        fprintf('%s: NO OUTPUT (%s)\n',m,r.reason); bdclose('all'); delete(cw); continue
+        fprintf('%s: NO OUTPUT (%s)\n',m,r.reason); clear cw; continue
     end
-    pv=load_system(r.file); sc=r.previewScope;
+    pv=load_system(r.file); view=onCleanup(@()close_system(pv,0)); sc=r.previewScope;
     g=simunanju.layout.buildGraph(sc);
     pos=cell2mat(cellfun(@(p)get_param(p,'Position'),g.blocks(:),'UniformOutput',false));
     % --- alignment opportunity: connected port pairs with small dy ---
@@ -57,6 +48,6 @@ for i=1:numel(models)
         m,r.metrics.numCrossings,r.metrics.numBends,extra,opp,oppAbs);
     fprintf('    bends per line: max %d, >2: %d lines, >4: %d lines\n', ...
         max([0;bends]),nnz(bends>2),nnz(bends>4));
-    close_system(pv,0); bdclose('all'); delete(cw);
+    clear view cw
 end
 end

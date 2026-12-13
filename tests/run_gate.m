@@ -22,6 +22,9 @@ arguments
     part (1,1) string {mustBeMember(part,["all","benchmark"])} = "all"
     % Kept as a name-value-free signature so CI can call run_gate() directly.
 end
+if part=="all" && ~batchStartupOptionUsed
+    error('simunanju:test:BatchRequired','Run the full gate in an isolated R2023b -batch process.');
+end
 root = fileparts(fileparts(mfilename('fullpath')));
 baselineFile = fullfile(root,'tests','layout_baseline.json');
 assert(isfile(baselineFile),'gate:noBaseline','Missing %s',baselineFile);

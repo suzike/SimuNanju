@@ -7,12 +7,18 @@ classdef RenameForward < simunanju.actions.Action
                 'labelZH','信号/端口前向改名','category','interface', ...
                 'description','沿信号下游传播改名，跨子系统边界同步端口名，模型引用与库引用处停止');
         end
-        function tf=isEnabled(~,ctx), tf=strlength(ctx.SystemPath)>0&&ctx.hasSelection(); end
+        function tf=isEnabled(~,ctx)
+            tf=strlength(ctx.SystemPath)>0 && xor(ctx.hasSelection(),~isempty(ctx.SelectedLines));
+        end
         function run(~,ctx)
             sel=ctx.selectedHandles();
+            if isempty(sel),sel=ctx.SelectedLines;end
             plan=simunanju.ops.renameForward(ctx,sel,struct('PlanOnly',true));
             if plan.lineCount==0
                 error('simunanju:rename:NoSignal','The selection has no connected signal to rename.');
+            end
+            if isfield(ctx.Options,'NewName')
+                simunanju.ops.renameForward(ctx,sel,struct('NewName',ctx.Options.NewName,'OldName',plan.oldName));return
             end
             prompt=sprintf('旧信号：%s\n受影响信号段：%d\n将改名的端口：%d', ...
                 plan.oldName,plan.lineCount,numel(plan.ports));

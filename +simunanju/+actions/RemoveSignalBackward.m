@@ -11,7 +11,8 @@ classdef RemoveSignalBackward < simunanju.actions.Action
         end
         function run(~,ctx)
             sel=ctx.selectedHandles();
-            lines=ctx.SelectedLines;
+            lines=ctx.SelectedLines; opts=struct();
+            assert(numel(sel)+numel(lines)==1,'simunanju:remove:Selection','请选择一个块或一条信号线。');
             if isempty(sel)&&~isempty(lines)
                 lh=lines(1);
                 root=lineRoot(lh);
@@ -36,16 +37,18 @@ classdef RemoveSignalBackward < simunanju.actions.Action
                 end
                 if isscalar(sp)&&sp>0
                     dstPort=get_param(lh,'DstPortHandle');
-                    if ~isempty(dstPort)&&dstPort(1)>0
-                        sel=get_param(get_param(dstPort(1),'Parent'),'Handle');
-                    end
+                    assert(isscalar(dstPort) && dstPort>0 && strcmpi(get_param(dstPort,'PortType'),'inport'), ...
+                        'simunanju:remove:Selection','请选中通向单个输入端口的支线，不能从公共干线猜测目的端。');
+                    sel=get_param(get_param(dstPort,'Parent'),'Handle');
+                    opts.Port=get_param(dstPort,'PortNumber');
                 end
                 if isempty(sel)
                     uiwait(errordlg('所选线段没有可识别的目的端口。','向后删除信号'));
                     return
                 end
             end
-            r=simunanju.ops.removeSignalBackward(ctx,sel);
+            r=simunanju.ops.removeSignalBackward(ctx,sel,opts);
+            if isempty(r),return;end
             fprintf('向后删除信号：%s → %s（%d 条线段）\n', ...
                 r.source,r.destination,r.removedLines);
         end

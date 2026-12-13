@@ -87,13 +87,24 @@ for k=1:numel(state.lines)
         set_param(lh,'Points',e.pts);
     catch
     end
-    if strlength(e.name)>0
-        try
-            set_param(lh,'Name',char(e.name));
-        catch
+    % Selector labels come from OutputSignals. R2023b rejects even an
+    % assignment of the same label; verify that pin instead of writing it.
+    if strlength(e.name)>0 && ~strcmp(get_param(lh,'Name'),e.name)
+        if strcmp(get_param(e.srcPath,'BlockType'),'BusSelector')
+            error('simunanju:restore:BusLabel','Unexpected derived label on %s/%d: expected %s, got %s.', ...
+                e.srcPath,e.srcIdx,e.name,get_param(lh,'Name'));
+        end
+        set_param(lh,'Name',char(e.name));
+    end
+    if isfield(e,'outputProps')
+        ph=get_param(char(e.srcPath),'PortHandles'); sp=ph.Outport(e.srcIdx);
+        for key=fieldnames(e.outputProps).'
+            value=e.outputProps.(key{1});
+            if ~isequaln(get_param(sp,key{1}),value),set_param(sp,key{1},value);end
         end
     end
 end
+if isfield(state,'wiring'),restoreWiring(state.wiring);end
 end
 
 function restoreOrder(sys)

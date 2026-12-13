@@ -3,7 +3,7 @@
     "model": "slrgex_stt_boiler",
     "release": "2023b",
     "seed": 7,
-    "strategy": "fan-trunks",
+    "strategy": "terminal-polish",
     "inputFileChecksum": "27DD76C02FF75378F7E55E6CDDFB4B81",
     "human": {
       "numBlocks": 7,
@@ -23,7 +23,7 @@
     },
     "after": {
       "numBlocks": 7,
-      "numBends": 7,
+      "numBends": 5,
       "numNonOrthogonalSegments": 0,
       "numCrossings": 0,
       "numBlockOverlaps": 0,
@@ -54,9 +54,9 @@
     },
     "after": {
       "numBlocks": 20,
-      "numBends": 74,
+      "numBends": 53,
       "numNonOrthogonalSegments": 0,
-      "numCrossings": 8,
+      "numCrossings": 7,
       "numBlockOverlaps": 0,
       "numLinesCrossingBlocks": 0
     }

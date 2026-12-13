@@ -21,6 +21,11 @@ doomed = doomed(~ismember(doomed(:),keep(:)));
 n = 0;
 for k = 1:numel(doomed)
     if ishandle(doomed(k))
+        % Parent DstPortHandle also lists every descendant, including -1
+        % from an orphan leaf. Never delete the still-connected siblings.
+        if any(get_param(doomed(k),'DstPortHandle')>0) && any(get_param(doomed(k),'SrcPortHandle')>0)
+            continue
+        end
         try
             delete_line(doomed(k));
             n = n + 1;

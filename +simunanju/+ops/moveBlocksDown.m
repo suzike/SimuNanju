@@ -25,13 +25,16 @@ isPort=arrayfun(@(h) any(strcmp(get_param(h,'BlockType'),{'Inport','Outport'})),
 srcPaths=srcSys+"/"+names;
 targetPaths=target+"/"+names;
 portIdx=find(isPort); ordinaryIdx=find(~isPort);
-report=struct('from',srcSys,'to',target,'moved',targetPaths,'dryRun',false);
+assert(~any(srcPaths==target),'simunanju:move:Target','不能将目标子系统移入其自身。');
+report=struct('from',srcSys,'to',target,'moved',targetPaths,'dryRun',ctx.DryRun);
+if ctx.DryRun,return;end
+before={captureWiring(target),captureWiring(srcSys)};
 if isempty(portIdx)
     [~,boundary]=simunanju.ops.moveBlockGroup(handles,target);
     created=simunanju.ops.applyBlockGroupBoundary(boundary,target);
     box=simunanju.ops.StateBox(created);
     try
-        ctx.push("向下移动块", ...
+        pushMove(ctx,before,"向下移动块", ...
             @() undoOrdinary(targetPaths,srcSys,boundary,box), ...
             @() redoOrdinary(srcPaths,target,boundary,box));
     catch ME
@@ -43,7 +46,7 @@ if isempty(ordinaryIdx)
     r=simunanju.ops.movePortBlocks(handles,target);
     box=simunanju.ops.StateBox(r.created);
     try
-        ctx.push("向下移动端口块", ...
+        pushMove(ctx,before,"向下移动端口块", ...
             @() undoPortOnly(srcSys,target,names,r,box), ...
             @() redoPortOnly(srcPaths,target,box));
     catch ME
@@ -61,7 +64,7 @@ boxP=simunanju.ops.StateBox(rp.created);
 created=simunanju.ops.applyBlockGroupBoundary(boundary,target);
 boxO=simunanju.ops.StateBox(created);
 try
-    ctx.push("向下移动块（含端口）", ...
+    pushMove(ctx,before,"向下移动块（含端口）", ...
         @() undoMixed(ordTargetPaths,srcSys,boundary,boxO,srcSys,target,portNames,rp,boxP), ...
         @() redoMixed(ordSrcPaths,ordTargetPaths,boundary,boxO,portSrcPaths,portTargetPaths,boxP,target));
 catch ME
@@ -76,7 +79,7 @@ undoPortOnly(portSrcSys,portDestSys,portNames,rp,boxP);
 end
 
 function redoMixed(ordSrcPaths,ordTargetPaths,boundary,boxO,portSrcPaths,portTargetPaths,boxP,target)
-redoPortOnly(portSrcPaths,portTargetPaths,boxP);
+redoPortOnly(portSrcPaths,target,boxP);
 redoOrdinary(ordSrcPaths,target,boundary,boxO);
 end
 

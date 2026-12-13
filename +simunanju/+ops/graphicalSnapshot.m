@@ -2,9 +2,13 @@ function state=graphicalSnapshot(model)
 %GRAPHICALSNAPSHOT Capture all visible Inport/Outport blocks and line leaves.
 % Used to undo destructive cross-hierarchy removals that delete port blocks
 % and line trees. Only graphical state is captured (no configuration sets).
-model=char(bdroot(model));
+scope=getfullname(get_param(model,'Handle'));
+model=char(bdroot(scope));
 state=struct();
 state.model=string(model);
+% Leaf points alone cannot recover the tap of a shared trunk. Capture the
+% edited layer once; the port/leaf records below handle hierarchy crossings.
+state.wiring=captureWiring(scope);
 ports=[];
 for type={'Inport','Outport'}
     blocks=find_system(model,'Type','Block','BlockType',type{1});
@@ -79,7 +83,7 @@ state.busBlocks=busBlocks;
 % Line leaves.
 lines=find_system(model,'FindAll','on','Type','line');
 leaves=struct('sys',{},'srcPath',{},'srcIdx',{},'dstPath',{},'dstIdx',{}, ...
-    'pts',{},'name',{});
+    'pts',{},'name',{},'outputProps',{});
 roots=zeros(0,1);
 for k=1:numel(lines)
     l=lines(k); p=get_param(l,'LineParent');
@@ -91,7 +95,14 @@ for r=reshape(roots,1,[])
     srcPath=string(get_param(src,'Parent'));
     srcIdx=find(get_param(srcPath,'PortHandles').Outport==src,1);
     if isempty(srcIdx), continue; end
+    props=struct();
+    for key={'DataLogging','DataLoggingNameMode','DataLoggingName','DataLoggingDecimateData', ...
+            'DataLoggingDecimation','DataLoggingSampleTime','DataLoggingLimitDataPoints', ...
+            'DataLoggingMaxPoints','TestPoint','MustResolveToSignalObject','ShowPropagatedSignals'}
+        props.(key{1})=get_param(src,key{1});
+    end
     for sg=segmentsOf(r)'
+        if any(get_param(sg,'LineChildren')>0),continue;end
         dps=get_param(sg,'DstPortHandle');
         for dp=reshape(dps,1,[])
             if dp<=0, continue; end
@@ -101,7 +112,7 @@ for r=reshape(roots,1,[])
             e=struct('sys',string(get_param(dstPath,'Parent')), ...
                 'srcPath',srcPath,'srcIdx',srcIdx, ...
                 'dstPath',dstPath,'dstIdx',dstIdx, ...
-                'pts',get_param(sg,'Points'),'name',string(get_param(sg,'Name')));
+                'pts',get_param(sg,'Points'),'name',string(get_param(sg,'Name')),'outputProps',props);
             if isempty(leaves), leaves=e; else, leaves(end+1)=e; end %#ok<AGROW>
         end
     end

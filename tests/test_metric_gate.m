@@ -5,17 +5,24 @@ mdl = matlab.lang.makeValidName(['sn_metric_' token]);
 owned = new_system(mdl,'Model','ErrorIfShadowed');
 cleanup = onCleanup(@() close_system(owned,0));
 
-empty = simunanju.metrics.layoutMetrics(owned);
+[empty,info] = simunanju.metrics.layoutMetrics(owned);
+assert(isequal(size(info.pairs),[0 2]) && isequal(size(info.xy),[0 2]) && isempty(info.lineIndex));
 assert(strcmp(empty.system,mdl) && empty.numBlocks == 0 && empty.numSignalLines == 0);
 assert(empty.layoutArea == 0 && empty.score == 0 && isfinite(empty.score));
 assert(empty.hard.passes && empty.hard.numViolations == 0 && isempty(empty.hard.violations));
-assert(numel(empty.unsupported) == 2 && empty.portBlockChecks.numPortBlocks == 0);
+assert(numel(empty.unsupported) == 1 && strcmp(empty.unsupported.name,'numLabelsNotBelowNextToSource'));
+assert(empty.numAntiClockwiseEdges == 0 && empty.numBulges == 0 && empty.numTopPortClaws == 0);
+assert(empty.numEastWestPortsOffGrid == 0 && empty.numSplitPointsBeyond80 == 0);
+assert(empty.totalTooSmallLineLineDistance == 0 && empty.numStackingStacks == 0);
+assert(empty.numSelfCrossingFeedbackLoops == 0 && empty.numVerticalGapsAbove40 == 0);
 checkBlockOnly(mdl,empty);
 checkGeometry(mdl);
+checkWireShapes(mdl);
 checkBranches(mdl);
 checkFeedback(mdl);
 checkGate();
 checkBendTrade();
+checkChannelGate();
 fprintf('test_metric_gate: all assertions passed\n');
 end
 
@@ -156,6 +163,83 @@ m = simunanju.metrics.layoutMetrics(s);
 assert(m.numLinesNotLeftToRight == 1 && m.hard.numNotLeftToRight == 1);
 assert(m.hard.passes && m.hard.numViolations == 0 && isempty(m.hard.violations));
 assert(m.numBends == 4 && m.absSumVerticalLength == 0 && isfinite(m.score));
+% A tap to a sink crosses the return, but is NOT on the A -> B -> A cycle.
+add_block('built-in/Terminator',[s '/Tap'],'Position',[300 255 320 275]);
+tip=get_param(get_param([s '/Tap'],'PortHandles').Inport,'Position');
+add_line(s,[180 120;180 tip(2);tip]);
+[side,info]=simunanju.metrics.layoutMetrics(s);
+assert(isequaln(side,simunanju.metrics.layoutMetrics(s)) && isequal(size(info.pairs),[1 2]));
+assert(max(abs(info.xy-[180 220]))<1e-9 && all(info.tree(info.lineIndex)==info.segments(:,5)));
+ids=info.lineIndex(info.pairs(1,:));
+assert(numel(unique(info.tree(ids)))==2 && any(info.lines(ids)==l) && any(info.tree(ids)~=ids));
+pairs=simunanju.metrics.crossingDetails(s,info);
+assert(isscalar(pairs) && pairs.branched && pairs.returning && ~pairs.interface);
+assert(contains(pairs.first.label+pairs.second.label,'Tap:inport1') && ...
+    max(numel(pairs.first.path),numel(pairs.second.path))==2);
+assert(side.numCrossings==1 && side.numSelfCrossingFeedbackLoops==0, ...
+    'A crossing on a sibling branch was attributed to the cycle.');
+% Now cross the real A -> B leaf, leaving the junction at x=180 fixed.
+ph=get_param([s '/B'],'PortHandles'); leaf=get_param(ph.Inport,'Line');
+p=get_param(leaf,'Points');
+set_param(leaf,'Points',[p(1,:);210 120;210 240;250 240;250 120;p(end,:)]);
+inside=simunanju.metrics.layoutMetrics(s);
+assert(inside.numSelfCrossingFeedbackLoops==1,'Two intersections on one cycle must count once.');
+end
+
+function checkWireShapes(mdl)
+% 三条几何检查：反时针三段、bulge 四段、
+% East/West 端口的 5 网格，以及线距/split 的连续指标。
+s = [mdl '/Shapes'];
+add_block('built-in/Subsystem',s);
+add_line(s,[60 200; 160 200; 160 100; 60 100]);            % right, up, left
+add_line(s,[300 200; 300 100; 400 100; 400 50; 300 50]);   % up, right, up, left
+m = simunanju.metrics.layoutMetrics(s);
+assert(m.numAntiClockwiseEdges == 2 && m.numBulges == 1, ...
+    'Expected two anti-clockwise paths and one bulge, got %d/%d.', ...
+    m.numAntiClockwiseEdges,m.numBulges);
+
+% Two parallel nets 2 px apart over 150 px: the whole overlap is too close.
+% Create the second line away from the first, then move it: adding it directly
+% at an overlapping coordinate makes Simulink branch the first line instead.
+s = [mdl '/Close'];
+add_block('built-in/Subsystem',s);
+add_line(s,[500 100; 700 100]);
+l2 = add_line(s,[550 300; 750 300]);
+set_param(l2,'Points',[550 102; 750 102]);
+c = simunanju.metrics.layoutMetrics(s);
+assert(abs(c.totalTooSmallLineLineDistance-150) < 1e-9, ...
+    'Expected 150 px too-close overlap, got %.17g.',c.totalTooSmallLineLineDistance);
+
+% Simulink itself keeps East/West anchors on the 5 grid for a stock block.
+% The metric guards the invariant after height optimisation, so the block case
+% must report two measured anchors and no violation.
+s = [mdl '/Grid'];
+add_block('built-in/Subsystem',s);
+add_block('built-in/Gain',[s '/G'],'Position',[40 40 80 80]);
+g = simunanju.metrics.layoutMetrics(s);
+assert(g.numEastWestPorts == 2 && g.numEastWestPortsOffGrid == 0, ...
+    'Expected two on-grid anchors, got %d/%d.', ...
+    g.numEastWestPortsOffGrid,g.numEastWestPorts);
+
+% Split into two adjacent ports of one block from one branch point far away.
+s = [mdl '/SplitFar'];
+add_block('built-in/Subsystem',s);
+add_block('built-in/Constant',[s '/Src'],'Position',[40 100 80 120]);
+add_block('built-in/Sum',[s '/Sum'],'Position',[400 80 440 140]);
+add_line(s,'Src/1','Sum/1','autorouting','on');
+add_line(s,'Src/1','Sum/2','autorouting','on');
+p = simunanju.metrics.layoutMetrics(s);
+assert(p.numSplitPointsBeyond80 >= 1, 'Expected a far split point, got %d.', ...
+    p.numSplitPointsBeyond80);
+
+% Uncovered 120 px band between two blocks.
+s = [mdl '/Gap'];
+add_block('built-in/Subsystem',s);
+add_block('built-in/Gain',[s '/A'],'Position',[40 40 80 80]);
+add_block('built-in/Gain',[s '/B'],'Position',[40 200 80 240]);
+q = simunanju.metrics.layoutMetrics(s);
+assert(q.maxVerticalGap == 120 && q.numVerticalGapsAbove40 == 1, ...
+    'Expected one 120 px gap, got %.17g/%d.',q.maxVerticalGap,q.numVerticalGapsAbove40);
 end
 
 function checkGate()
@@ -186,6 +270,10 @@ b = a; b.totalLineLength = 290; expect(a,b,true,'totalLineLength');
 b.layoutArea = 4010; expect(a,b,false,'layoutArea');
 b = a; b.totalLineLength = a.totalLineLength-eps(a.totalLineLength);
 expect(a,b,false,'no measurable improvement');
+% A far-split increase is a hint, not a veto: the raw scatter can be tighter
+% than any organised layout, so it must not turn a tie into a rejection.
+c = a; c.numFarSplitPoints = 0; d = c; d.numFarSplitPoints = 3;
+expect(c,d,false,'no measurable improvement');
 
 % 旧结构的别名、双方未支持、单方丢测和不等长非标量，不触发下标异常。
 legacy = rmfield(a,{'score','numLinesNotLeftToRight','numBlockOverlaps','numLinesCrossingBlocks', ...
@@ -207,6 +295,27 @@ function expect(a,b,expected,fragment)
 [accepted,reason] = simunanju.metrics.qualityGate(a,b);
 assert(isequal(accepted,expected) && contains(reason,fragment), ...
     'Expected accepted=%d and "%s" in reason; got %d, "%s".',expected,fragment,accepted,reason);
+end
+
+function checkChannelGate()
+a=snapshot(0,0,0,2,7); a.totalTooSmallLineLineDistance=25.5; a.numSelfCrossingFeedbackLoops=0;
+b=a; b.totalTooSmallLineLineDistance=0;
+assert(simunanju.metrics.qualityGate(a,b,'quiet-channels'));
+b=a; b.numBends=6; assert(~simunanju.metrics.qualityGate(a,b,'quiet-channels'));
+b=a; b.numCrossings=1; b.numSelfCrossingFeedbackLoops=1;
+assert(simunanju.metrics.qualityGate(a,b) && ~simunanju.metrics.qualityGate(a,b,'quiet-channels'));
+b.numSelfCrossingFeedbackLoops=0; b.totalTooSmallLineLineDistance=26;
+assert(~simunanju.metrics.qualityGate(a,b,'quiet-channels') && ~simunanju.metrics.qualityGate(a,b,'fan-two-sided'));
+u=a; u.numSelfCrossingFeedbackLoops=NaN;
+measured=simunanju.metrics.rankingKey(a,a); unknown=simunanju.metrics.rankingKey(a,u);
+assert(unknown(end)>measured(end),'An unmeasured loop count must not beat a measured one.');
+b=a; b.numCrossings=1; assert(simunanju.metrics.qualityGate(a,b,'joint-terminals'));
+for name={'numBends','totalLineLength','layoutArea','numSelfCrossingFeedbackLoops','totalTooSmallLineLineDistance'}
+    bad=b; bad.(name{1})=a.(name{1})+1;
+    assert(~simunanju.metrics.qualityGate(a,bad,'joint-terminals'));
+end
+b=a; b.numBends=1; assert(~simunanju.metrics.qualityGate(a,b,'joint-terminals'));
+u2=u; u2.numCrossings=1; assert(~simunanju.metrics.qualityGate(u,u2,'joint-terminals'));
 end
 
 function checkBendTrade()

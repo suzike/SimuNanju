@@ -16,6 +16,20 @@ classdef Context < handle
         Stack
     end
 
+    methods (Static)
+        function [selection, lines] = diagramSelection(sys)
+            % 菜单和执行时读取同一图层；仅查看菜单不创建 Context 和撤销栈。
+            % SearchDepth=1 仍可能包含父图中选中的子系统自身，故限制 Parent。
+            h = find_system(sys, 'SearchDepth', 1, 'FindAll', 'on', ...
+                'LookUnderMasks', 'all', 'FollowLinks', 'on', 'Type', 'block', ...
+                'Parent', sys, 'Selected', 'on');
+            selection = num2cell(h);
+            lines = find_system(sys, 'SearchDepth', 1, 'FindAll', 'on', ...
+                'FollowLinks', 'off', 'Type', 'line', 'Selected', 'on');
+            lines = double(lines(:));
+        end
+    end
+
     methods
         function obj = Context(sysPath, selection)
             arguments

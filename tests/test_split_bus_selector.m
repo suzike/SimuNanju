@@ -9,7 +9,7 @@ for k=1:3
     add_block('built-in/Outport',sprintf('%s/O%d',mdl,k),'Position',[500 40+80*(k-1) 530 54+80*(k-1)]);
 end
 add_block('built-in/BusCreator',[mdl '/BC'],'Position',[180 60 220 220],'Inputs','3');
-add_block('built-in/BusSelector',[mdl '/BS'],'Position',[300 80 340 200]);
+add_block('built-in/BusSelector',[mdl '/BS'],'Position',[300 80 340 200],'OutputSignals','s1,s2,s3');
 add_line(mdl,'BC/1','BS/1');
 for k=1:3
     add_line(mdl,sprintf('G%d/1',k),sprintf('BC/%d',k));
@@ -17,7 +17,9 @@ for k=1:3
     set_param(l,'Name',char("s"+string(k)));
     add_line(mdl,sprintf('BS/%d',k),sprintf('O%d/1',k));
 end
-set_param([mdl '/BS'],'OutputSignals','s1,s2,s3');
+add_block('built-in/Terminator',[mdl '/Tap'],'Position',[500 330 520 350]);
+add_line(mdl,'BS/3','Tap/1','autorouting','on');
+before=simunanju.layout.diagramSignature(mdl);
 ctx=simunanju.Context(mdl,{get_param([mdl '/BS'],'Handle')});
 r=simunanju.ops.splitBusSelector(ctx,get_param([mdl '/BS'],'Handle'), ...
     struct('AfterSignal',2));
@@ -32,6 +34,7 @@ ctx.undoStack().undo();
 assert(getSimulinkBlockHandle([mdl '/BusSelector'])==-1,'Undo left the second selector.');
 assert(string(get_param([mdl '/BS'],'OutputSignals'))=="s1,s2,s3",'Undo did not restore outputs.');
 assert(sourceBlock([mdl '/O3'])==string([mdl '/BS']),'Undo did not restore O3.');
+assert(isequaln(simunanju.layout.diagramSignature(mdl),before),'Undo connected a receiver to the wrong output pin.');
 ctx.undoStack().redo();
 assert(getSimulinkBlockHandle([mdl '/BusSelector'])>0,'Redo did not recreate the selector.');
 assert(sourceBlock([mdl '/O3'])==string([mdl '/BusSelector']),'Redo did not move O3.');

@@ -48,6 +48,7 @@ for j=1:numel(moved)
     dd=struct('path',{},'idx',{},'pts',{},'name',{});
     if l>0
         for sg=segmentsOf(lineRoot(l))'
+            if any(get_param(sg,'LineChildren')>0),continue;end
             dps=get_param(sg,'DstPortHandle');
             for dp=reshape(dps,1,[])
                 if dp<=0, continue; end
@@ -114,7 +115,8 @@ try
     set_param(char(bsPath),'OutputSignals',char(strjoin(signals,",")));
 catch
 end
-addMovedLines(sys,string(get_param(char(bsPath),'Name')),movedDests,k);
+% Output k stayed on the original selector. The first moved pin is k+1.
+addMovedLines(sys,string(get_param(char(bsPath),'Name')),movedDests,k+1);
 end
 
 function redoCore(sys,bsPath,bs2Path,keep,moved,movedDests,k) %#ok<INUSD>

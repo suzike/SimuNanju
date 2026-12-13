@@ -22,7 +22,7 @@ h=h(:);
 bs=find_system(sys,'SearchDepth',1,'Type','Block'); bs=bs(~strcmp(bs,sys)); bs=bs(:);
 bh=zeros(numel(bs),1); for k=1:numel(bs), bh(k)=get_param(bs{k},'Handle'); end
 pos=zeros(numel(bs),4); for k=1:numel(bs), pos(k,:)=get_param(bs{k},'Position'); end
-before=pos; moved=strings(0,1); skipped=0;
+before=[]; moved=strings(0,1); skipped=0;
 resizable=["SubSystem","BusSelector","BusCreator","Mux","Demux","Sum"];
 for k=1:numel(h)
     idx=find(bh==h(k),1); if isempty(idx), continue; end
@@ -43,14 +43,15 @@ for k=1:numel(h)
     if any(others(:,1)<newRect(3)&newRect(1)<others(:,3)&others(:,2)<newRect(4)&newRect(2)<others(:,4))
         skipped=skipped+1; continue
     end
-    set_param(h(k),'Position',newRect); pos(idx,:)=newRect; moved(end+1,1)=string(getfullname(h(k))); %#ok<AGROW>
+    if isempty(before),before=captureWiring(sys);end
+    set_param(h(k),'Position',newRect); pos(idx,:)=get_param(h(k),'Position'); moved(end+1,1)=string(getfullname(h(k))); %#ok<AGROW>
 end
 if isempty(moved), report.skipped=skipped; return; end
-after=pos;
 try
-    ctx.push("对齐到端口行", @() setPositions(bs,before), @() setPositions(bs,after));
+    after=captureWiring(sys);
+    ctx.push("对齐到端口行", @() replay(after,before), @() replay(before,after));
 catch ME
-    setPositions(bs,before); rethrow(ME);
+    restoreWiring(before); rethrow(ME);
 end
 report.moved=moved; report.skipped=skipped;
 end
@@ -88,9 +89,13 @@ while ~isempty(todo)
 end
 end
 
-function setPositions(bs,pos)
-for k=1:numel(bs)
-    if getSimulinkBlockHandle(bs{k})>0, set_param(bs{k},'Position',pos(k,:)); end
+function replay(expected,goal)
+assert(isequaln(captureWiring(expected.scope),expected),'simunanju:align:Conflict', ...
+    '对齐后图层已更改，未覆盖后续编辑。');
+try
+    restoreWiring(goal);
+catch err
+    restoreWiring(expected);rethrow(err);
 end
 end
 

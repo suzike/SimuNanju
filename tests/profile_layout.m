@@ -11,14 +11,14 @@ for i=1:numel(models)
     work=tempname; mkdir(work); cw=onCleanup(@() rmdir(work,'s')); %#ok<NASGU>
     f=fullfile(work,[base '.slx']); copyfile(fullfile(demos,[m '.slx']),f); fileattrib(f,'+w');
     if isfile(fullfile(demos,[m '.sldd'])), copyfile(fullfile(demos,[m '.sldd']),work); end
-    h=load_system(f); name=get_param(h,'Name'); rng(7,'twister');
+    h=load_system(f); owner=onCleanup(@()close_system(h,0)); name=get_param(h,'Name'); rng(7,'twister');
     bl=find_system(name,'SearchDepth',1,'Type','block');
     for k=1:numel(bl)
         p=get_param(bl{k},'Position'); xy=[20+round(rand*900),20+round(rand*700)];
         set_param(bl{k},'Position',[xy xy+p(3:4)-p(1:2)]);
     end
-    save_system(h,'SaveDirtyReferencedModels','off'); close_system(h,0);
-    h=load_system(f); name=get_param(h,'Name');
+    save_system(h,'SaveDirtyReferencedModels','off'); clear owner;
+    h=load_system(f); owner=onCleanup(@()close_system(h,0)); name=get_param(h,'Name');
     tic; r=simunanju.previewLayout(name,'OutputDir',work,'ForceReevaluate',true,'OpenPreview',false); total=toc;
     ntr=numel(r.trials);
     secs=[r.trials.seconds];
@@ -36,6 +36,6 @@ for i=1:numel(models)
                 r.trials(ord(j)).reason);
         end
     end
-    bdclose('all'); delete(cw);
+    clear owner; clear cw
 end
 end

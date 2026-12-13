@@ -25,13 +25,15 @@ isPort=arrayfun(@(h) any(strcmp(get_param(h,'BlockType'),{'Inport','Outport'})),
 srcPaths=srcSys+"/"+names;
 destPaths=destSys+"/"+names;
 portIdx=find(isPort); ordinaryIdx=find(~isPort);
-report=struct('from',srcSys,'to',destSys,'moved',destPaths,'dryRun',false);
+report=struct('from',srcSys,'to',destSys,'moved',destPaths,'dryRun',ctx.DryRun);
+if ctx.DryRun,return;end
+before={captureWiring(srcSys),captureWiring(destSys)};
 if isempty(portIdx)
     [~,boundary]=simunanju.ops.moveBlockGroup(handles,destSys);
     created=simunanju.ops.applyBlockGroupBoundary(boundary,destSys);
     box=simunanju.ops.StateBox(created);
     try
-        ctx.push("向上移动块", ...
+        pushMove(ctx,before,"向上移动块", ...
             @() undoOrdinary(destPaths,srcSys,boundary,box), ...
             @() redoOrdinary(srcPaths,destSys,boundary,box));
     catch ME
@@ -43,7 +45,7 @@ if isempty(ordinaryIdx)
     r=simunanju.ops.movePortBlocks(handles,destSys);
     box=simunanju.ops.StateBox(r.created);
     try
-        ctx.push("向上移动端口块", ...
+        pushMove(ctx,before,"向上移动端口块", ...
             @() undoPortOnly(srcSys,destSys,names,r,box), ...
             @() redoPortOnly(srcPaths,destSys,box));
     catch ME
@@ -62,7 +64,7 @@ boxP=simunanju.ops.StateBox(rp.created);
 created=simunanju.ops.applyBlockGroupBoundary(boundary,destSys);
 boxO=simunanju.ops.StateBox(created);
 try
-    ctx.push("向上移动块（含端口）", ...
+    pushMove(ctx,before,"向上移动块（含端口）", ...
         @() undoMixed(ordDestPaths,srcSys,boundary,boxO,portSrcPaths,portDestPaths,portNames,rp,boxP,destSys), ...
         @() redoMixed(ordSrcPaths,ordDestPaths,boundary,boxO,portSrcPaths,portDestPaths,boxP,destSys));
 catch ME
@@ -77,8 +79,8 @@ undoPortOnly(srcSys,destSys,portNames,rp,boxP);
 end
 
 function redoMixed(ordSrcPaths,ordDestPaths,boundary,boxO,portSrcPaths,portDestPaths,boxP,destSys)
-redoPortOnly(portSrcPaths,portDestPaths,boxP);
-redoOrdinary(ordSrcPaths,ordDestPaths,boundary,boxO);
+redoPortOnly(portSrcPaths,destSys,boxP);
+redoOrdinary(ordSrcPaths,destSys,boundary,boxO);
 end
 
 function undoPortOnly(srcSys,destSys,names,r,box)

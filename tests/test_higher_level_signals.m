@@ -44,6 +44,8 @@ assert(connected([mdl '/outp'],'in'),'Top-level output is not connected.');
 ctx2.undoStack().undo();
 assert(getSimulinkBlockHandle([mdl '/outp'])==-1,'Undo left the top-level output.');
 assert(getSimulinkBlockHandle([mdl '/S1/S2/outp'])==-1,'Undo left the source output.');
+assert(~connected([mdl '/S1/S2/G'],'out') && isempty(simunanju.ops.orphanLines(mdl)), ...
+    'Undo left a floating source stub.');
 ctx2.undoStack().redo();
 assert(getSimulinkBlockHandle([mdl '/outp'])>0,'Redo did not recreate the output path.');
 clear simunanju.actions.registry

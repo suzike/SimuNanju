@@ -10,7 +10,7 @@ classdef MoveBlocksDown < simunanju.actions.Action
             tf=strlength(ctx.SystemPath)>0&&ctx.hasSelection();
         end
         function run(~,ctx)
-            r=simunanju.ops.moveBlocksDown(ctx,ctx.selectedHandles());
+            r=simunanju.ops.moveBlocksDown(ctx,ctx.selectedHandles(),ctx.Options);
             if isfield(r,'moved')&&~isempty(r.moved)
                 fprintf('向下移动块：%d 个 → %s\n',numel(r.moved),r.to);
             end

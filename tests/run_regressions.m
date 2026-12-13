@@ -1,6 +1,6 @@
 function results = run_regressions(outDir,subset)
 %RUN_REGRESSIONS Run all regressions, or a string array of exact test names.
-% Use an isolated R2023b -batch process for the full suite (legacy Stateflow test).
+% Use an isolated R2023b -batch process for the full suite.
 arguments
     outDir (1,1) string = string(fullfile(tempdir,'SimuNanjuRegressions'))
     subset string = "all"
@@ -18,13 +18,18 @@ names = { 'test_metric_gate'; 'test_general_models'; 'test_layout_modes_r2023b';
     'test_create_subsystem'; 'test_break_subsystem'; 'test_merge_subsystems'; ...
     'test_stateflow_signature'; 'test_comparison_and_labels'; 'test_wide_interface'; ...
     'test_orientation_normalize'; 'test_bus_element_remove'; 'test_row_feasibility'; ...
-    'test_dirty_diagram_preview'; 'test_dirty_linked_preview'; 'test_linked_block_layout' };
+    'test_dirty_diagram_preview'; 'test_dirty_linked_preview'; 'test_linked_block_layout'; ...
+    'test_sift_order'; 'test_port_chain_order'; 'test_crossing_order_policy'; ...
+    'test_feedback_lanes'; 'test_feedback_routing'; 'test_comment_follow'; 'test_edge_topologies'; ...
+    'test_apply_geometry'; 'test_terminal_polish'; 'test_two_sided_fans'; ...
+    'test_virtual_links'; 'test_virtual_flow'; 'test_quiet_channels'; 'test_joint_terminals'; ...
+    'test_complete_layout' };
 if ~isequal(subset,"all")
     assert(~isempty(subset) && all(ismember(subset(:),names)),'Unknown or empty test selection.');
     names = cellstr(unique(subset(:),'stable'));
 end
 if any(strcmp(names,'test_stateflow_signature')) && ~batchStartupOptionUsed
-    error('simunanju:test:BatchRequired','The legacy Stateflow test closes all diagrams. Run it in an isolated R2023b -batch process.');
+    error('simunanju:test:BatchRequired','Run the Stateflow regression in an isolated R2023b -batch process.');
 end
 % This is the 24-channel SOURCE corresponding to the two accepted comparison
 % previews, not a preview and not an output directory.
@@ -37,11 +42,12 @@ for k = 1:numel(names)
         switch nm
             case {'test_oriented_layout','test_selection_contract','test_wide_interface','test_comparison_and_labels'}
                 if ~isfile(fixture)
-                    % artifacts/ is not committed, so the frozen source is often
-                    % absent on a fresh clone. Report that, do not fake a pass.
-                    status = 'skip';
-                    msg = sprintf('Frozen source SLX missing: %s',fixture);
-                elseif strcmp(nm,'test_oriented_layout')
+                    % A clean release archive has no local artifacts. Generate
+                    % the real 24-channel source instead of skipping four tests.
+                    [model,~]=make_complex_fixture(runDir,24);
+                    fixture=get_param(model,'FileName');close_system(model,0);
+                end
+                if strcmp(nm,'test_oriented_layout')
                     feval(nm,fixture,runDir);
                 else
                     feval(nm,fixture);

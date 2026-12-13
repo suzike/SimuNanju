@@ -22,6 +22,7 @@ assert(connected([mdl '/T/I'],'out'),'Internal I -> O line was lost.');
 ctx.undoStack().undo();
 assert(getSimulinkBlockHandle([mdl '/I'])>0&&getSimulinkBlockHandle([mdl '/O'])>0, ...
     'Undo did not restore the top-level ports.');
+assert(connected([mdl '/I'],'out') && connected([mdl '/O'],'in'),'Undo lost the top-level I -> O signal.');
 assert(connected([mdl '/I'],'out'),'Undo did not restore I -> O.');
 ctx.undoStack().redo();
 assert(getSimulinkBlockHandle([mdl '/T/I'])>0,'Redo did not move the ports down.');

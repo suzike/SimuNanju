@@ -8,9 +8,13 @@ classdef CreateSubsystem < simunanju.actions.Action
         end
         function tf=isEnabled(~,ctx), tf=strlength(ctx.SystemPath)>0&&ctx.hasSelection(); end
         function run(~,ctx)
-            answer=inputdlg({'新子系统名称：'},'创建子系统',[1 40],{'Subsystem'});
-            if isempty(answer), return; end
-            name=strtrim(string(answer{1}));
+            if isfield(ctx.Options,'Name')
+                name=strtrim(string(ctx.Options.Name));
+            else
+                answer=inputdlg({'新子系统名称：'},'创建子系统',[1 40],{'Subsystem'});
+                if isempty(answer), return; end
+                name=strtrim(string(answer{1}));
+            end
             if strlength(name)==0, name="Subsystem"; end
             r=simunanju.ops.createSubsystemFromBlocks(ctx,ctx.selectedHandles(), ...
                 struct('Name',name));

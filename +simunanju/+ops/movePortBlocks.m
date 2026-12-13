@@ -36,7 +36,15 @@ for k=1:numel(names)
 end
 order=portOrder(srcSys);
 entries=captureEntries(handles,names,srcSys);
+% Detach at the pin before deleting a port block. delete_block alone can
+% leave a dangling limb which then joins the new cross-hierarchy route.
 removeExternal(entries,srcSys);
+for k=1:numel(handles)
+    pins=get_param(handles(k),'PortHandles');
+    for p=[pins.Inport(:);pins.Outport(:)].'
+        l=get_param(p,'Line'); if l>0,delete_line(l);end
+    end
+end
 for k=1:numel(handles)
     if ishandle(handles(k)), delete_block(handles(k)); end
 end
@@ -59,7 +67,6 @@ end
 
 function order=portOrder(sys)
 order=struct('in',struct('name',{},'port',{}),'out',struct('name',{},'port',{}));
-if isModel(sys), return; end
 for type={'Inport','Outport'}
     bs=find_system(char(sys),'SearchDepth',1,'Type','Block','BlockType',type{1});
     if ischar(bs), bs={bs}; end
@@ -88,6 +95,7 @@ for k=1:numel(handles)
         l=get_param(ph.Outport(1),'Line');
         if l>0
             for sg=segmentsOf(lineRoot(l))'
+                if any(get_param(sg,'LineChildren')>0),continue;end
                 dps=get_param(sg,'DstPortHandle');
                 for dp=reshape(dps,1,[])
                     if dp<=0, continue; end
@@ -99,6 +107,13 @@ for k=1:numel(handles)
                         'pts',get_param(sg,'Points'),'name',string(get_param(sg,'Name')));
                 end
             end
+        end
+        % A source can drive several inner blocks. Simulink can enumerate
+        % the branches in a different order after undo. Keep the mapping of
+        % generated port names to real destination pins stable across redo.
+        if numel(e.dests)>1
+            keys=[e.dests.path]+"/"+string([e.dests.idx]);
+            [~,order]=sort(keys); e.dests=e.dests(order);
         end
         if ~isModel(srcSys)
             pnum=str2double(get_param(h,'Port'));
@@ -140,6 +155,7 @@ for k=1:numel(handles)
                 l=get_param(sph.Outport(pnum),'Line');
                 if l>0
                     for sg=segmentsOf(lineRoot(l))'
+                        if any(get_param(sg,'LineChildren')>0),continue;end
                         dps=get_param(sg,'DstPortHandle');
                         for dp=reshape(dps,1,[])
                             if dp<=0, continue; end

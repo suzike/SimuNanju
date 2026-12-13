@@ -30,10 +30,22 @@ add_line(mdl,'I/1','G/1'); add_line(mdl,'G/1','O1/1');
 add_line(mdl,'G/1','GotoA/1'); add_line(mdl,'FromA/1','O2/1'); add_line(mdl,'FromA/1','K/1');
 add_line(mdl,'G/1','GotoB/1'); add_line(mdl,'FromB/1','O3/1');
 add_line(mdl,'FromC/1','O4/1'); add_line(mdl,'G/1','GotoD/1');
+% A same-named tag in a sibling scope is not selected.
+sub=[mdl '/S'];
+add_block('built-in/Constant',[sub '/PrivateSource'],'Position',[30 140 60 170]);
+add_block('built-in/Goto',[sub '/PrivateGoto'],'GotoTag','a','Position',[100 140 140 170]);
+add_block('built-in/From',[sub '/PrivateFrom'],'GotoTag','a','Position',[190 140 230 170]);
+add_block('built-in/Terminator',[sub '/PrivateSink'],'Position',[300 145 320 165]);
+add_line(sub,'PrivateSource/1','PrivateGoto/1');add_line(sub,'PrivateFrom/1','PrivateSink/1');
+[sBefore,gBefore]=simunanju.layout.diagramSignature(sub);
+before=simunanju.layout.diagramSignature(mdl);
 pA=get_param([mdl '/GotoA'],'Position'); pFA=get_param([mdl '/FromA'],'Position');
 ctx=simunanju.Context(mdl,{get_param([mdl '/GotoA'],'Handle'),get_param([mdl '/FromA'],'Handle')});
 r=simunanju.ops.convertGotoFroms(ctx,ctx.Selection);
 assert(any(r.convertedTags=="a"),'Tag a was not converted.');
+[sAfter,gAfter]=simunanju.layout.diagramSignature(sub);
+assert(isequaln(sBefore,sAfter) && isequaln(gBefore,gAfter),'Another local tag was changed.');
+after=simunanju.layout.diagramSignature(mdl);
 assert(getSimulinkBlockHandle([mdl '/GotoA'])==-1,'GotoA still exists.');
 assert(getSimulinkBlockHandle([mdl '/FromA'])==-1,'FromA still exists.');
 assert(sourceBlock([mdl '/O2'])==string([mdl '/G']),'O2 is not fed by G after conversion.');
@@ -49,7 +61,9 @@ assert(sourceBlock([mdl '/O2'])==string([mdl '/FromA']),'Undo did not reconnect 
 assert(sourceBlock([mdl '/K'])==string([mdl '/FromA']),'Undo did not reconnect K to FromA.');
 assert(get_param(get_param([mdl '/GotoA'],'PortHandles').Inport(1),'Line')>0, ...
     'Undo did not reconnect GotoA input.');
+assert(isequaln(before,simunanju.layout.diagramSignature(mdl)),'Undo changed an endpoint or signal property.');
 ctx.undoStack().redo();
+assert(isequaln(after,simunanju.layout.diagramSignature(mdl)),'Redo changed an endpoint or signal property.');
 assert(getSimulinkBlockHandle([mdl '/GotoA'])==-1,'Redo left GotoA.');
 assert(sourceBlock([mdl '/O2'])==string([mdl '/G']),'Redo did not reconnect O2 to G.');
 ctx.undoStack().undo();

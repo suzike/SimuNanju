@@ -86,7 +86,8 @@ end
 end
 
 function requireTopology(a,b)
-if ~isequal(a.pins,b.pins) || ~isequal(a.numbers,b.numbers) || ~isequal(a.ends,b.ends)
+if ~isequal(a.pins,b.pins) || ~isequal(a.numbers,b.numbers) || ~isequal(a.ends,b.ends) || ...
+        ~isequal(a.keys,b.keys) || ~isequal(a.labels,b.labels)
     error('simunanju:portMove:Topology','Pin identity or incident line topology changed.');
 end
 end
@@ -101,10 +102,15 @@ if ~isequal(current.positions,goal.positions) || ~isequal(current.anchors,goal.a
     error('simunanju:portMove:Placement','Refusing to write Points before all blocks and pins are back in place.');
 end
 for j = 1:numel(lines)
-    want = goal.points{j}; old = current.points{j};
+    % Restoring a trunk also moves the first point of its child limbs.
+    want = goal.points{j}; old = get_param(lines(j),'Points');
     if isequal(old,want), continue; end
     try
-        writeLine(sys,goal.ends(j,:),lines(j),old,want,goal.anchors(j,:));
+        if goal.branched
+            set_param(lines(j),'Points',want);
+        else
+            writeLine(sys,goal.ends(j,:),lines(j),old,want,goal.anchors(j,:));
+        end
     catch ME
         if ~bestEffort, rethrow(ME); end
         failures{end+1} = ME; %#ok<AGROW> % still compensate the other independent trees

@@ -12,14 +12,8 @@ for i = 1:numel(models)
     m = char(models(i));
     src = which([m '.slx']);
     if isempty(src), fprintf('%-28s not found\n', m); continue; end
-    demos = fileparts(src);
-    addpath(demos);
-    work = tempname; mkdir(work); cw = onCleanup(@() rmdir(work,'s')); %#ok<NASGU>
-    f = fullfile(work,'p.slx');
-    copyfile(src, f); fileattrib(f,'+w');
-    dds = dir(fullfile(demos,'*.sldd'));
-    for k = 1:numel(dds), copyfile(fullfile(dds(k).folder,dds(k).name), work); end
-    h = load_system(f); name = get_param(h,'Name');
+    [f,cw] = diagnosticCopy(src,false); work=fileparts(f);
+    h = load_system(f); owner=onCleanup(@()close_system(h,0)); name = get_param(h,'Name');
     before = simunanju.metrics.layoutMetrics(name);
     fprintf('%-28s pristine cx%d th%d no%d bn%d ov%d\n', m, before.numCrossings, ...
         before.numLinesCrossingBlocks, before.numNonOrthogonalSegments, before.numBends, before.numBlockOverlaps);
@@ -38,6 +32,6 @@ for i = 1:numel(models)
     catch ME
         fprintf('    ERROR %s\n', ME.message);
     end
-    bdclose('all');
+    clear owner cw
 end
 end

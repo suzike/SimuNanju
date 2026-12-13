@@ -3,7 +3,7 @@ function r = previewCurrentDiagram(scope,opts)
 %   r = simunanju.previewCurrentDiagram(gcs,'OutputDir',folder,'OpenPreview',false)
 %   This is a diagram-only copy, not a replacement model: configuration,
 %   model workspace, dictionary and project context are not transferred.
-%   Selection is left alone; scope always means the whole current layer.
+%   The editor selection is left alone. Pass Selection to limit the scope.
 %   For an accepted result, load_system(r.source) and load_system(r.file)
 %   before calling writeLayoutReview. r.scope is the saved *baseline* layer;
 %   r.sourceScope identifies the caller's live diagram. Only OpenPreview=true
@@ -16,6 +16,7 @@ arguments
     opts.Selection
     opts.IncludeBlocksWithoutPorts
     opts.OptimizeBlockHeights
+    opts.OptimizeRefineHeights
     opts.RefineMaxShift
     opts.Style
     opts.ApplyStyle
@@ -42,22 +43,30 @@ cleanup = onCleanup(@() rmdir(work,'s')); % Only this call's private directory.
 [r,offset,residual,exact] = compareCopy(scope,root,before,work,args);
 assertUnchanged(scope,root,before);
 r.kind = 'diagram-only'; r.sourceScope = scope; r.sourceFile = before.file; r.sourceDirty = before.dirty;
-% Record what the live diagram meant, so a later in-place write can refuse a
-% diagram that changed between the preview and the click.
-r.liveSignature = simunanju.layout.diagramSignature(scope);
+% A dirty diagram has no file checksum for in-memory edits. Remember both its
+% meaning and its geometry so writeback cannot erase a later manual move.
+[r.liveSignature,r.liveGeometry] = simunanju.layout.diagramSignature(scope);
+r.liveStyle=before.appearance; r.liveNotes=noteSnapshot(scope);
 r.cloneBlockOffset = offset; r.cloneMaxResidual = residual; r.cloneGeometryExact = exact;
 r.linkedPID = before.semantic.linkedPID; % verified, unevaluated instance parameters
 r.liveBaseline = liveBaseline; r.liveGateReason = '';
 r.note = ['仅复制图形，不含原模型配置、模型工作区或数据字典，不是工程替换件。' ...
     '复制允许整体平移及最多 1 像素的坐标取整，不允许缩放块。复核图以重开的副本为基线；入选结果还须优于原画布。'];
 if r.accepted
-    [ok,r.liveGateReason] = simunanju.metrics.qualityGate(liveBaseline,r.metrics);
-    if ~ok && r.styleChanged && strcmp(r.strategy,'style-only') && strcmp(r.liveGateReason,'no measurable improvement')
+    [ok,r.liveGateReason] = simunanju.metrics.qualityGate(liveBaseline,r.metrics,r.strategy);
+    if ok && r.routingOnly && residual~=0
+        ok=false; r.liveGateReason='图形复制存在取整偏移；仅走线策略不移动原图的块。';
+    end
+    if ~ok && r.styleChanged && (strcmp(r.strategy,'style-only') || ...
+            (strcmp(r.mode,'complete') && r.styleOnly && exact)) && strcmp(r.liveGateReason,'no measurable improvement')
         ok=true; r.liveGateReason='原画布质量持平；只应用显式请求的样式';
     end
     if ~ok
         trial = find(strcmp({r.trials.strategy},r.strategy),1);
-        r.trials(trial).accepted = false; r.trials(trial).reason = ['原画布复核：' r.liveGateReason];
+        if ~isempty(trial)
+            r.trials(trial).accepted = false; r.trials(trial).reason = ['原画布复核：' r.liveGateReason];
+        end
+        r.reason=['原画布复核：' r.liveGateReason];
         r.accepted = false; r.metrics = r.baseline; r.strategy = ''; r.file = ''; r.previewScope = '';
     end
 end
@@ -115,7 +124,9 @@ try
     viewer = load_system(r.file);
     assert(isequaln(signature(r.previewScope),before.semantic),'simunanju:preview:CopyMismatch', ...
         '发布副本与原图的端口、连接或信号元数据不一致。');
-    if show
+    if show && strcmp(r.mode,'complete')
+        [r.previewDisplay,viewer]=showCompletePreview(r,viewer);
+    elseif show
         open_system(r.previewScope,'window'); set_param(r.previewScope,'ZoomFactor','FitSystem');
     else
         close_system(viewer,0); viewer = [];
@@ -140,6 +151,7 @@ assert(ok && isempty(id),'simunanju:preview:Output','Cannot create private direc
 end
 
 function s = snapshot(scope,root)
+s.owner = get_param(scope,'Object');
 s.file = get_param(root,'FileName'); s.dirty = get_param(root,'Dirty');
 s.appearance = simunanju.layout.styleSnapshot(scope);
 [s.semantic,s.geometry] = signature(scope);
@@ -211,6 +223,7 @@ search = contentSearch();
 b = find_system(scope,search{:},'FindAll','on','Type','block'); b(b==get_param(scope,'Handle')) = [];
 callbacks = {'PreCopyFcn','CopyFcn','ClipboardFcn','LoadFcn','PreSaveFcn','PostSaveFcn','MoveFcn', ...
     'NameChangeFcn','OpenFcn','CloseFcn','ParentCloseFcn','ModelCloseFcn','DeleteFcn','DestroyFcn'};
+subs=[];
 if ~isempty(b)
     types = get_param(b,'BlockType'); subs = b(strcmp(types,'SubSystem'));
     ref = getParamCell(b,'ReferenceBlock');
@@ -220,7 +233,7 @@ if ~isempty(b)
     subs = subs(~ismember(subs, b(linked)));
     assert(isempty(subs) || ...
         (all(strcmp(get_param(subs,'Permissions'),'ReadWrite')) && all(strcmp(get_param(subs,'ReferencedSubsystem'),'')) && ...
-         all(strcmpi(get_param(subs,'SFBlockType'),'NONE')) && all(strcmp(get_param(subs,'Variant'),'off'))), ...
+         all(strcmp(get_param(subs,'Variant'),'off'))), ...
         'simunanju:preview:ProtectedScope','含受保护、变体或引用内容的子系统；请改选不含这些块的普通图层。');
     noCallbacks(b(~linked),callbacks);
     % A callback inherited from the library definition is part of the library,
@@ -232,6 +245,12 @@ if ~isempty(b)
 end
 notes = find_system(scope,search{:},'FindAll','on','Type','annotation');
 if ~isempty(notes), noCallbacks(notes,{'LoadFcn','DeleteFcn'}); end
+% Distinguish a chart from a protected scope only AFTER every other check.
+% The menu can reuse an exact saved result for routing; never copy a chart
+% from a dirty diagram, even when such a result exists.
+if ~isempty(subs) && ~all(strcmpi(get_param(subs,'SFBlockType'),'NONE'))
+    error('simunanju:preview:ChartCopy','当前图含图表或 MATLAB Function，不能复制未保存的图表。可在已保存的 SLX 副本上精修。');
+end
 end
 
 function v = getParamCell(handles, key)

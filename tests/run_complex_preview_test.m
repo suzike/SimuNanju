@@ -7,7 +7,7 @@ arguments
     channels (1,1) double {mustBeInteger,mustBePositive} = 16
     showModel (1,1) logical = true
     sourceFixture (1,1) string = ""
-    mode (1,1) string {mustBeMember(mode,["auto","refine"])} = "auto"
+    mode (1,1) string {mustBeMember(mode,["auto","refine","complete"])} = "auto"
 end
 assert(strcmp(version('-release'),'2023b'),'This benchmark targets R2023b.');
 if ~isfolder(outDir), [ok,msg]=mkdir(outDir); assert(ok,'%s',msg); end

@@ -62,9 +62,10 @@ end
 % --- before -----------------------------------------------------------------
 try
     b = simunanju.metrics.layoutMetrics(scope);
-    fprintf('before       : overlaps %d, through %d, diagonal %d, crossing %d, bends %d\n', ...
+    fprintf('before       : overlaps %d, through %d, diagonal %d, crossing %d, bends %d, far-split %d, v-gap %d\n', ...
         b.numBlockOverlaps, b.numLinesCrossingBlocks, b.numNonOrthogonalSegments, ...
-        b.numCrossings, b.numBends);
+        b.numCrossings, b.numBends, b.numFarSplitPoints, b.maxVerticalGap);
+    reportInvariants('before       ',b);
 catch ME
     fprintf('before       : FAILED (%s)\n', ME.message);
     r = struct(); return
@@ -87,16 +88,18 @@ for k = 1:numel(r.trials)
         ternary(tr.accepted,'OK','-'), tr.reason);
     if ~isempty(tr.metrics)
         m = tr.metrics;
-        fprintf('               overlaps %d, through %d, diagonal %d, crossing %d, bends %d\n', ...
+        fprintf('               overlaps %d, through %d, diagonal %d, crossing %d, bends %d, far-split %d, v-gap %d\n', ...
             m.numBlockOverlaps, m.numLinesCrossingBlocks, m.numNonOrthogonalSegments, ...
-            m.numCrossings, m.numBends);
+            m.numCrossings, m.numBends, m.numFarSplitPoints, m.maxVerticalGap);
+        reportInvariants('             ',m);
     end
 end
 if r.accepted
     m = r.metrics;
-    fprintf('published    : %s -> overlaps %d, through %d, diagonal %d, crossing %d, bends %d\n', ...
+    fprintf('published    : %s -> overlaps %d, through %d, diagonal %d, crossing %d, bends %d, far-split %d, v-gap %d\n', ...
         r.strategy, m.numBlockOverlaps, m.numLinesCrossingBlocks, ...
-        m.numNonOrthogonalSegments, m.numCrossings, m.numBends);
+        m.numNonOrthogonalSegments, m.numCrossings, m.numBends, m.numFarSplitPoints, m.maxVerticalGap);
+    reportInvariants('published    ',m);
     fprintf('output       : %s\n', r.file);
 else
     fprintf('published    : NOTHING (%s)\n', r.reason);
@@ -104,8 +107,23 @@ end
 fprintf('=== end ===\n');
 end
 
+function reportInvariants(prefix,m)
+% Supplementary readability metrics. A non-zero value alone does not imply
+% a failed quality gate. Names match simunanju.metrics.layoutMetrics fields.
+fprintf('%s: anti %d, bulge %d, claw %d, off-grid %d/%d, split>80 %d, close-line %.0f, stacks %d, fb-self-x %d\n', ...
+    [prefix 'routing'], val(m,'numAntiClockwiseEdges'), val(m,'numBulges'), ...
+    val(m,'numTopPortClaws'), val(m,'numEastWestPortsOffGrid'), ...
+    val(m,'numEastWestPorts'), val(m,'numSplitPointsBeyond80'), ...
+    val(m,'totalTooSmallLineLineDistance'), val(m,'numStackingStacks'), ...
+    val(m,'numSelfCrossingFeedbackLoops'));
+end
+
+function v = val(m,name)
+v = NaN; if isstruct(m) && isfield(m,name) && isnumeric(m.(name)) && isscalar(m.(name)), v = m.(name); end
+end
+
 function v = simunanjuVersion()
-v = '1.7.0';
+v = '1.8.0';
 end
 
 function out = ternary(c,a,b)

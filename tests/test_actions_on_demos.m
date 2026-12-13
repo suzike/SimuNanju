@@ -1,68 +1,43 @@
-function rows = test_actions_on_demos(outDir, maxModels)
-%TEST_ACTIONS_ON_DEMOS Run every model-modifying capability on every demo model.
-%   Not a unit test with one fixture: each capability is executed against the
-%   shipped Report Generator demo models, on a private copy of the folder, and
-%   every write is undone and checked against the semantic signature.
-%
-%   rows = test_actions_on_demos()          % up to 10 demo models
-%   rows = test_actions_on_demos(outDir,12)
-%
-%   Status per (model, action):
-%     ok   - executed; for a write, one undo restored the exact signature
-%     n/a  - the model has no target for this action (reason recorded)
-%     fail - an unexpected error, or undo did not restore the model
-%
-%   The printed table is the acceptance record; `actions_on_demos.json` keeps it.
+function rows = test_actions_on_demos(outDir, maxModels, subset)
+%TEST_ACTIONS_ON_DEMOS A fresh uniquely named diagram per (demo, action).
+% Use a new directory. No-op and unsupported cases are not successful writes.
+%   rows = test_actions_on_demos(string(tempname),12,"merge-subsystems");
 arguments
-    outDir (1,1) string = string(fullfile(tempdir,'snj_action_matrix'))
-    maxModels (1,1) double = 10
+    outDir (1,1) string = string(tempname)
+    maxModels (1,1) double {mustBePositive,mustBeInteger} = 12
+    subset string = "all"
 end
-if ~isfolder(outDir), mkdir(outDir); end
-demos = demoFiles(maxModels);
-assert(~isempty(demos),'simunanju:matrix:NoDemos','No Report Generator demo models found.');
-rows = struct('model',{},'action',{},'status',{},'detail',{},'seconds',{});
-for d = 1:numel(demos)
-    [~,base] = fileparts(demos{d});
-    work = fullfile(outDir,base);
-    if isfolder(work), rmdir(work,'s'); end
-    mkdir(work);
-    copyModelFolder(fileparts(demos{d}), work);
-    oldPath = path; pathClean = onCleanup(@() path(oldPath)); %#ok<NASGU>
-    addpath(work);
-    try
-        mdl = load_system(fullfile(work,[base '.slx']));
-    catch ME
-        rows = addRow(rows,base,'load','fail',ME.message,0);
-        clear pathClean
-        continue
-    end
-    mdlName = get_param(mdl,'Name');
-    clean = onCleanup(@() closeQuietly(mdlName)); %#ok<NASGU>
-    fprintf('\n=== %s ===\n',base);
-    probes = probeTable();
-    for p = 1:numel(probes)
-        t = tic;
+assert(batchStartupOptionUsed,'simunanju:test:BatchRequired','Use an isolated -batch process.');
+if ~isfolder(outDir),[ok,msg]=mkdir(outDir);assert(ok,'%s',msg);end
+report=fullfile(outDir,'actions_on_demos.json');assert(~isfile(report),'Choose a fresh output directory.');
+demos=demoFiles(maxModels);assert(numel(demos)==min(12,maxModels),'Report Generator demos missing.');
+oldPath=path; pathClean=onCleanup(@()path(oldPath));addpath(fileparts(demos{1}),'-end');
+probes=probeTable();
+if ~isequal(subset,"all")
+    assert(~isempty(subset) && all(ismember(subset(:),string({probes.name}))),'Unknown matrix action.');
+    probes=probes(ismember(string({probes.name}),subset));
+end
+rows=struct('model',{},'action',{},'status',{},'detail',{},'seconds',{});
+for d=1:numel(demos)
+    [~,base]=fileparts(demos{d}); fprintf('\n=== %s ===\n',base);
+    hash=Simulink.getFileChecksum(demos{d});
+    for p=1:numel(probes)
+        t=tic;
         try
-            [status,detail] = probes(p).run(mdl, work);
+            [status,detail]=oneProbe(demos{d},probes(p));
         catch ME
-            status = 'fail'; detail = sprintf('%s: %s',ME.identifier,ME.message);
+            status='fail'; detail=sprintf('%s: %s',ME.identifier,ME.message);
+            fprintf(2,'%s\n',getReport(ME,'extended','hyperlinks','off'));
         end
-        rows = addRow(rows,base,probes(p).name,status,detail,toc(t)); %#ok<AGROW>
-        fprintf('%-4s %-28s %s\n',status,probes(p).name,detail);
-        if strcmp(status,'fail')
-            % A failed probe may have left the diagram inconsistent. Every later
-            % probe must see the pristine copy, or the matrix cascades one bug
-            % into ten failures.
-            close_system(mdlName,0);
-            mdl = load_system(fullfile(work,[base '.slx']));
-        end
+        rows=addRow(rows,base,probes(p).name,status,detail,toc(t));
+        fprintf('%-7s %-28s %s\n',status,probes(p).name,detail);
     end
-    clear clean pathClean
+    assert(strcmp(hash,Simulink.getFileChecksum(demos{d})),'Shipped demo changed.');
+    saveJson(report,rows);
 end
-saveJson(fullfile(outDir,'actions_on_demos.json'),rows);
 bad = rows(strcmp({rows.status},'fail'));
-fprintf('\n%d probes: %d ok, %d n/a, %d fail\n', numel(rows), ...
-    nnz(strcmp({rows.status},'ok')), nnz(strcmp({rows.status},'n/a')), numel(bad));
+fprintf('\n%d probes: %d ok, %d n/a, %d no-op, %d fail\n', numel(rows), ...
+    nnz(strcmp({rows.status},'ok')), nnz(strcmp({rows.status},'n/a')),nnz(strcmp({rows.status},'no-op')),numel(bad));
 for k = 1:numel(bad)
     fprintf('FAIL %s / %s: %s\n',bad(k).model,bad(k).action,bad(k).detail);
 end
@@ -74,10 +49,11 @@ probes = struct('name',{},'run',{});
 add = @(name,f) struct('name',name,'run',f);
 probes(end+1) = add('auto-layout', @probeAuto);
 probes(end+1) = add('refine-layout', @probeRefine);
+probes(end+1) = add('complete-layout', @probeComplete);
 probes(end+1) = add('straighten-lines', @(m,w) probeWrite(m,@probeStraighten));
 probes(end+1) = add('align-to-sources', @(m,w) probeWrite(m,@probeAlignSources));
 probes(end+1) = add('align-to-destinations', @(m,w) probeWrite(m,@probeAlignDestinations));
-probes(end+1) = add('arrange-port-blocks', @(m,w) probeWrite(m,@probeArrangePorts));
+probes(end+1) = add('arrange-port-blocks', @(m,w) probeChild(m,@probeArrangePorts));
 probes(end+1) = add('match-block-size', @(m,w) probeWrite(m,@probeMatchSize));
 probes(end+1) = add('auto-connect', @(m,w) probeWrite(m,@probeAutoConnect));
 probes(end+1) = add('convert-goto-froms', @(m,w) probeWrite(m,@probeGotoFroms));
@@ -85,7 +61,7 @@ probes(end+1) = add('create-subsystem', @(m,w) probeWrite(m,@probeCreateSubsyste
 probes(end+1) = add('break-subsystem', @(m,w) probeWrite(m,@probeBreakSubsystem));
 probes(end+1) = add('split-subsystem', @(m,w) probeWrite(m,@probeSplitSubsystem));
 probes(end+1) = add('merge-subsystems', @(m,w) probeWrite(m,@probeMergeSubsystems));
-probes(end+1) = add('move-blocks-up', @(m,w) probeWrite(m,@probeMoveUp));
+probes(end+1) = add('move-blocks-up', @(m,w) probeChild(m,@probeMoveUp));
 probes(end+1) = add('move-blocks-down', @(m,w) probeWrite(m,@probeMoveDown));
 probes(end+1) = add('move-interface', @(m,w) probeWrite(m,@probeMoveInterface));
 probes(end+1) = add('rename-forward', @(m,w) probeWrite(m,@probeRename));
@@ -99,34 +75,45 @@ end
 
 % ---- layout ---------------------------------------------------------------
 function [status,detail] = probeAuto(mdl, work)
-r = simunanju.previewLayout(mdl,'OutputDir',work,'Strategies',"port-layers", ...
+r = simunanju.previewLayout(mdl,'OutputDir',work,'OpenPreview',false,'Mode',"auto", ...
     'ForceReevaluate',true);
 [status,detail] = applyAndUndo(mdl, r);
 end
 
 function [status,detail] = probeRefine(mdl, work)
 r = simunanju.previewLayout(mdl,'OutputDir',work,'Mode',"refine", ...
-    'Strategies',"refine-routing",'ForceReevaluate',true);
+    'OpenPreview',false,'ForceReevaluate',true);
 [status,detail] = applyAndUndo(mdl, r);
+end
+
+function [status,detail]=probeComplete(mdl,work)
+r=simunanju.previewLayout(mdl,'OutputDir',work,'Mode',"complete", ...
+    'OpenPreview',false,'ForceReevaluate',true);
+[status,detail]=applyAndUndo(mdl,r);
 end
 
 function [status,detail] = applyAndUndo(mdl, r)
 if ~r.accepted
-    status = 'ok'; detail = ['no candidate accepted: ' char(r.reason)];
+    status = 'no-op'; detail = ['no candidate accepted: ' char(r.reason)];
     return
 end
 [s0,g0] = simunanju.layout.diagramSignature(mdl);
 ctx = simunanju.Context(mdl);
 try
-    ap = simunanju.applyLayoutInPlace(r,ctx);
-    ctx.undoStack().undo();
+    ap = simunanju.applyLayoutInPlace(r,ctx); st=ctx.undoStack();
+    assert(ap.undo && st.depth()==1,'No live write or undo record.');
+    [sApplied,gApplied]=simunanju.layout.diagramSignature(mdl);
+    assert(isequaln(s0,sApplied),'Layout changed semantics.');
+    st.undo();
     [s1,g1] = simunanju.layout.diagramSignature(mdl);
     if ~isequaln(s0,s1) || ~isequaln(g0,g1)
         status = 'fail'; detail = 'undo did not restore the signature after the in-place write';
         return
     end
+    st.redo(); [s2,g2]=simunanju.layout.diagramSignature(mdl);
+    assert(st.depth()==1 && isequaln(s2,sApplied) && isequaln(g2,gApplied),'Redo drifted from the actual layout.');
     status = 'ok';
-    detail = sprintf('%s wrote %d blocks / %d nets, undo ok',r.strategy,ap.movedBlocks,ap.copiedNets);
+    detail = sprintf('%s wrote %d blocks / %d nets, undo and redo ok',r.strategy,ap.movedBlocks,ap.copiedNets);
 catch ME
     status = 'fail'; detail = ME.message;
 end
@@ -141,27 +128,60 @@ try
     msg = f(ctx);
 catch ME
     [status,detail] = classify(ME);
+    [unchanged,geometry]=simunanju.layout.diagramSignature(mdl);
+    if ~isequaln(s0,unchanged) || ~isequaln(g0,geometry) || ctx.undoStack().depth()~=d0
+        status='fail';detail=['Refusal changed the canvas: ' detail];
+    end
     return
 end
 st = ctx.undoStack();
-if st.depth() > d0
+wrote=st.depth()>d0;
+if wrote
+    assert(st.depth()==d0+1,'Expected exactly one undo command.');
+    [changed,changedGeo]=simunanju.layout.diagramSignature(mdl);
     st.undo();
 end
-try
-    [s1,g1] = simunanju.layout.diagramSignature(mdl);
-catch ME
-    status = 'fail'; detail = ['after undo the diagram is not signable: ' ME.message]; return
-end
+[s1,g1]=simunanju.layout.diagramSignature(mdl);
 if ~isequaln(s0,s1)
-    status = 'fail'; detail = 'undo did not restore the semantic signature';
-elseif ~isequaln(g0,g1)
-    % Structural commands rebuild lines through temp models, so the router may
-    % return a different (equally valid) polyline. Connectivity is the contract;
-    % exact bend geometry is reported, not failed.
-    status = 'ok'; detail = [msg ' (routing differs after undo)'];
-else
-    status = 'ok'; detail = msg;
+    status='fail';detail=['undo mismatch: ' differences(s0,s1)];return
 end
+if wrote
+    st.redo(); [s2,g2]=simunanju.layout.diagramSignature(mdl);
+    if ~isequaln(changed,s2),status='fail';detail=['redo mismatch: ' differences(changed,s2)];return;end
+    st.undo(); [s3,g3]=simunanju.layout.diagramSignature(mdl);
+    if ~isequaln(s0,s3),status='fail';detail=['second undo mismatch: ' differences(s0,s3)];return;end
+    if ~isequaln(g0,g1),status='fail';detail=['undo geometry: ' differences(g0,g1)];return;end
+    if ~isequaln(changedGeo,g2),status='fail';detail=['redo geometry: ' differences(changedGeo,g2)];return;end
+    if ~isequaln(g0,g3),status='fail';detail=['second undo geometry: ' differences(g0,g3)];return;end
+    if isequaln(s0,changed) && isequaln(g0,changedGeo)
+        status='no-op';detail=[msg ' (no top-level change)'];return
+    end
+else
+    if ~isequaln(g0,g1),status='fail';detail='write without undo';return;end
+    status='no-op';detail=msg;return
+end
+status='ok';detail=msg;
+end
+
+function detail=differences(a,b)
+parts=strings(0,1);
+for key=fieldnames(a).'
+    k=key{1};if isequaln(a.(k),b.(k)),continue;end
+    left=a.(k); right=b.(k); desc=string(k);
+    if isstring(left)
+        lost=setdiff(left,right); extra=setdiff(right,left);
+        if ~isempty(lost),desc=desc+" lost="+lost(1);end
+        if ~isempty(extra),desc=desc+" extra="+extra(1);end
+    elseif iscell(left)
+        for j=1:min(numel(left),numel(right))
+            if ~isequaln(left{j},right{j})
+                desc=desc+" at "+j+": "+string(jsonencode(left{j}))+" vs "+string(jsonencode(right{j}));break
+            end
+        end
+    end
+    parts(end+1)=extractBefore(desc+" ",min(strlength(desc)+1,420)); %#ok<AGROW>
+end
+detail=char(strjoin(parts,'; '));
 end
 
 function [status,detail] = classify(ME)
@@ -169,7 +189,7 @@ pre = ["simunanju:move:NoSelection","simunanju:move:Selection","simunanju:move:S
     "simunanju:interface:Selection","simunanju:interface:NotSubsystem","simunanju:bus:NotSelector", ...
     "simunanju:rename:NoSignal","simunanju:inmap:NotSubsystem","simunanju:subsystem:NotSubsystem", ...
     "simunanju:subsystem:NoSelection","simunanju:align:NoSelection","simunanju:group:NoSelection", ...
-    "simunanju:break:ExpandFailed"];   % Atomic Subsystem: Simulink itself refuses to expand
+    "simunanju:break:Atomic","simunanju:rename:BusElement","simunanju:structure:Dashboard"]; % Explicit, pre-write restrictions only
 if any(strcmp(ME.identifier,pre))
     status = 'n/a'; detail = ME.message;
 else
@@ -198,13 +218,19 @@ simunanju.ops.alignBlocksToPorts(ctx,h,"destinations",struct());
 msg = 'aligned to destinations';
 end
 
+function [status,detail]=probeChild(mdl,operation)
+S=pickPlainSubsystem(getfullname(mdl));
+if isempty(S),status='n/a';detail='No writable subsystem with ports.';return;end
+[parent,geo]=simunanju.layout.diagramSignature(mdl);
+[status,detail]=probeWrite(S,operation);
+[now,actual]=simunanju.layout.diagramSignature(mdl);
+if ~isequaln(parent,now) || ~isequaln(geo,actual)
+    status='fail';detail=[detail ' | Parent: ' differences(parent,now) ' ' differences(geo,actual)];
+end
+end
+
 function msg = probeArrangePorts(ctx)
-S = pickPlainSubsystem(ctx.SystemPath);
-if isempty(S), error('simunanju:subsystem:NotSubsystem','No plain subsystem with ports.'); end
-ctx2 = simunanju.Context(S);
-d0 = ctx2.undoStack().depth();
-simunanju.actions.ArrangePortBlocks().run(ctx2);
-if ctx2.undoStack().depth() > d0, ctx2.undoStack().undo(); end
+simunanju.actions.ArrangePortBlocks().run(ctx);
 msg = 'arranged port blocks in a subsystem';
 end
 
@@ -254,13 +280,9 @@ msg = sprintf('%s into %s',r.source,r.target);
 end
 
 function msg = probeMoveUp(ctx)
-S = pickPlainSubsystem(ctx.SystemPath);
-if isempty(S), error('simunanju:subsystem:NotSubsystem','No plain subsystem to move out of.'); end
-b = blocksInside(S);
+b=blocksInside(char(ctx.SystemPath));
 if isempty(b), error('simunanju:move:NoSelection','The subsystem is empty.'); end
-ctx2 = simunanju.Context(S);
-simunanju.ops.moveBlocksUp(ctx2,b(1),struct());
-ctx2.undoStack().undo();
+simunanju.ops.moveBlocksUp(ctx,b(1),struct());
 msg = 'moved one block up and back';
 end
 
@@ -306,7 +328,7 @@ if isempty(h), error('simunanju:align:NoSelection','No plain signal line.'); end
 r = h; while get_param(r,'LineParent') ~= -1, r = get_param(r,'LineParent'); end
 sp = get_param(r,'SrcPortHandle');
 if isempty(sp) || sp <= 0, error('simunanju:align:NoSelection','No source block.'); end
-simunanju.ops.removeSignalForward(ctx,{get_param(sp,'Parent')});
+simunanju.ops.removeSignalForward(ctx,{get_param(sp,'Parent')},struct('Port',get_param(sp,'PortNumber')));
 msg = 'removed a signal forward';
 end
 
@@ -316,34 +338,41 @@ h = firstSimpleLine(ctx.SystemPath);
 if isempty(h), error('simunanju:align:NoSelection','No plain signal line.'); end
 d = get_param(h,'DstPortHandle'); d = d(d > 0);
 if isempty(d), error('simunanju:align:NoSelection','No destination block.'); end
-simunanju.ops.removeSignalBackward(ctx,{get_param(d(1),'Parent')});
+simunanju.ops.removeSignalBackward(ctx,{get_param(d(1),'Parent')},struct('Port',get_param(d(1),'PortNumber')));
 msg = 'removed a signal backward';
 end
 
 % ---- read-only ------------------------------------------------------------
 function [status,detail] = probeHighlight(mdl)
-h = pickConnected(mdl,1);
+h = pickConnected(getfullname(mdl),1);
 if isempty(h), status='n/a'; detail='No connected block.'; return; end
-simunanju.actions.HighlightSources().run(simunanju.Context(mdl,{h}));
+simunanju.actions.HighlightSources().run(simunanju.Context(mdl,h));
+assert(strcmp(get_param(h{1},'HiliteAncestors'),'find'),'Missing source highlight.');
 status='ok'; detail='highlighted upstream sources';
 end
 
 function [status,detail] = probeJumpSource(mdl)
-h = pickConnected(mdl,1);
+h = pickConnected(getfullname(mdl),1);
 if isempty(h), status='n/a'; detail='No connected block.'; return; end
-simunanju.actions.JumpSource().run(simunanju.Context(mdl,{h}));
+simunanju.actions.JumpSource().run(simunanju.Context(mdl,h));
+assert(strcmp(get_param(h{1},'HiliteAncestors'),'find'),'Missing upstream highlight.');
 status='ok'; detail='jumped to source';
 end
 
 function [status,detail] = probeJumpDest(mdl)
-h = pickConnected(mdl,1);
+h = pickConnected(getfullname(mdl),1);
 if isempty(h), status='n/a'; detail='No connected block.'; return; end
-simunanju.actions.JumpDestinations().run(simunanju.Context(mdl,{h}));
+simunanju.actions.JumpDestinations().run(simunanju.Context(mdl,h));
+assert(strcmp(get_param(h{1},'HiliteAncestors'),'find'),'Missing destination highlight.');
 status='ok'; detail='jumped to destinations';
 end
 
 function [status,detail] = probeClear(mdl)
+h=pickConnected(getfullname(mdl),1);
+if isempty(h),status='n/a';detail='No connected block.';return;end
+hilite_system(h{1},'find');assert(strcmp(get_param(h{1},'HiliteAncestors'),'find'));
 simunanju.actions.ClearHighlights().run(simunanju.Context(mdl));
+assert(strcmp(get_param(h{1},'HiliteAncestors'),'none'),'Highlight was not cleared.');
 status='ok'; detail='highlights cleared';
 end
 
@@ -363,12 +392,20 @@ for k = 1:n, files{k} = fullfile(folder,names{k}); end
 files = files(cellfun(@isfile,files));
 end
 
-function copyModelFolder(src,dst)
-% Copy the model and every sibling data dictionary; a bare SLX loses them.
-files = dir(fullfile(src,'*.slx'));
-dd = dir(fullfile(src,'*.sldd'));
-for k = 1:numel(files), copyfile(fullfile(src,files(k).name),dst); end
-for k = 1:numel(dd), copyfile(fullfile(src,dd(k).name),dst); end
+function [status,detail]=oneProbe(source,probe)
+[file,files]=diagnosticCopy(source,false); %#ok<ASGLU>
+[~,name]=fileparts(file); hash=Simulink.getFileChecksum(file);
+h=load_system(file); owner=onCleanup(@()closeProbe(name,h));
+assert(strcmp(get_param(h,'FileName'),file) && strcmp(get_param(h,'Dirty'),'off'));
+[status,detail]=probe.run(h,fileparts(file));
+assert(strcmp(Simulink.getFileChecksum(file),hash),'Action saved its input.');
+end
+
+function closeProbe(name,h)
+if ishandle(h) && strcmp(getfullname(h),name), close_system(h,0);end
+reg=simunanju.undo.ActionStack.registry(); ids=keys(reg);
+owned=ids(strcmp(ids,name) | startsWith(ids,[name '/']));
+if ~isempty(owned),remove(reg,owned);end
 end
 
 function b = blocksInside(sys)
@@ -428,7 +465,7 @@ for k = 1:numel(ls)
     if ~isempty(get_param(ls(k),'Name'))
         sp = get_param(ls(k),'SrcPortHandle');
         if isscalar(sp) && sp > 0
-            h = get_param(sp,'Parent'); return
+                h = ls(k); return  % the actual named net, not every output of its driver
         end
     end
 end
@@ -442,7 +479,8 @@ for k = 1:numel(ls)
     while get_param(r,'LineParent') ~= -1, r = get_param(r,'LineParent'); end
     sp = get_param(r,'SrcPortHandle');
     if ~isscalar(sp) || sp <= 0, continue; end
-    if strcmp(get_param(get_param(sp,'Parent'),'BlockType'),'BusCreator'), continue; end
+    if ismember(get_param(get_param(sp,'Parent'),'BlockType'),{'BusCreator','BusSelector'}) || ...
+            ~strcmpi(get_param(sp,'PortType'),'outport'), continue; end
     d = get_param(ls(k),'DstPortHandle');
     if isempty(d) || any(d <= 0), continue; end
     h = ls(k); return
@@ -455,12 +493,7 @@ rows(end+1) = struct('model',model,'action',action,'status',status, ...
 end
 
 function saveJson(file,rows)
-fid = fopen(file,'w','n','UTF-8');
-if fid < 0, return; end
+fid=fopen(file,'w','n','UTF-8'); assert(fid>=0,'Cannot write action matrix.');
+closer=onCleanup(@()fclose(fid));
 fprintf(fid,'%s',jsonencode(rows,'PrettyPrint',true));
-fclose(fid);
-end
-
-function closeQuietly(mdl)
-if bdIsLoaded(mdl), close_system(mdl,0); end
 end

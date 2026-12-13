@@ -110,6 +110,11 @@ while ~isempty(queue)
     r=queue(1); queue(1)=[];
     if any(seenRoots==r), continue; end
     seenRoots(end+1,1)=r; %#ok<AGROW>
+    src=get_param(r,'SrcPortHandle');
+    if isscalar(src) && src>0 && strcmp(get_param(get_param(src,'Parent'),'BlockType'),'BusSelector')
+        error('simunanju:rename:BusElement', ...
+            'Bus Selector 输出名由总线元素决定，不能直接修改信号标签；没有改动线路或端口。');
+    end
     segs=segmentsOf(r);
     segments=[segments;segs];
     for s=reshape(segs,1,[])
@@ -297,6 +302,7 @@ applyLines(plan.rootLines,repmat(newName,numel(plan.rootLines),1), ...
 end
 
 function handles=blockHandles(blocks)
+if ischar(blocks) || isstring(blocks),blocks=cellstr(blocks);end
 if iscell(blocks)
     handles=zeros(numel(blocks),1);
     for k=1:numel(blocks)

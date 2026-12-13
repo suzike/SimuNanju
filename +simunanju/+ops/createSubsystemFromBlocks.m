@@ -37,6 +37,7 @@ for k=1:numel(handles), before.pos(k,:)=get_param(handles(k),'Position'); end
 % Capture annotations overlapping the selection bounding box.
 bbox=[min(before.pos(:,1)) min(before.pos(:,2)) max(before.pos(:,3)) max(before.pos(:,4))];
 anns=captureOverlappingAnnotations(parent,bbox);
+before.wiring=captureWiring(parent);
 try
     Simulink.BlockDiagram.createSubsystem(handles,'Name',char(name),'MakeNameUnique','off');
 catch ME
@@ -59,11 +60,12 @@ report.outPorts=namePorts(sub,"out",inSpecs,outSpecs);
 % Move overlapping annotations into the new subsystem.
 moveAnnotationsInto(anns,sub,bbox);
 try
+    after=captureWiring(parent);
     ctx.push("创建子系统", ...
-        @() expandBack(sub), ...
-        @() recreate(parent,char(name),before,inSpecs,outSpecs));
+        @() expandBack(sub,before), ...
+        @() recreate(parent,char(name),before,inSpecs,outSpecs,after));
 catch ME
-    expandBack(sub); rethrow(ME);
+    expandBack(sub,before); rethrow(ME);
 end
 end
 
@@ -249,20 +251,22 @@ while getSimulinkBlockHandle(parent+"/"+name)>0
 end
 end
 
-function expandBack(sub)
-if getSimulinkBlockHandle(char(sub))>0
-    Simulink.BlockDiagram.expandSubsystem(char(sub),'CreateArea','off');
-end
+function expandBack(sub,before)
+expandGroupBack(sub,before.wiring);
 end
 
-function recreate(parent,name,before,inSpecs,outSpecs)
+function recreate(parent,name,before,inSpecs,outSpecs,after)
 paths=before.paths; handles=zeros(numel(paths),1);
 for k=1:numel(paths), handles(k)=get_param(char(paths{k}),'Handle'); end
 Simulink.BlockDiagram.createSubsystem(handles,'Name',name,'MakeNameUnique','off');
 sub=parent+"/"+string(name);
-if getSimulinkBlockHandle(char(sub))<=0, return; end
-namePorts(char(sub),"in",inSpecs,outSpecs);
-namePorts(char(sub),"out",inSpecs,outSpecs);
+try
+    namePorts(char(sub),"in",inSpecs,outSpecs);
+    namePorts(char(sub),"out",inSpecs,outSpecs);
+    restoreWiring(after);
+catch err
+    expandBack(sub,before);rethrow(err);
+end
 end
 
 function handles=resolveHandles(blocks)

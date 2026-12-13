@@ -23,11 +23,12 @@ if isempty(level), return; end
 base=sanitize(string(opts.Name));
 [inner,src,result]=createInputPath(S,level,base);
 report.level=string(level); report.name=base;
-report.blocks=[inner;result.blocks]; report.lines=result.lines;
+report.blocks=[inner;src;result.blocks]; report.lines=result.lines;
+box=simunanju.ops.StateBox({result,inner,src});
 try
     ctx.push("从上层引入输入信号", ...
-        @() undoAll(result,inner,src), ...
-        @() redoAdd(S,level,base));
+        @() undoAll(box.Value{:}), ...
+        @() redoAdd(box,S,level,base));
 catch ME
     undoAll(result,inner,src); rethrow(ME);
 end
@@ -68,8 +69,9 @@ catch
 end
 end
 
-function redoAdd(S,level,base)
-createInputPath(S,level,base);
+function redoAdd(box,S,level,base)
+[inner,src,result]=createInputPath(S,level,base);
+box.Value={result,inner,src};
 end
 
 function level=chooseLevel(S,requested)

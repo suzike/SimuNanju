@@ -19,13 +19,15 @@ for k=1:numel(entries)
     applyProps(p,e.props);
 end
 restoreOrder(srcSys,order);
-if isModel(srcSys), return; end
+% Top-level port blocks also have internal connections. Only the external
+% ancestor legs are absent at the model root.
 
 for k=1:numel(entries)
     e=entries(k);
     if e.type=="Inport"
         for q=1:numel(e.dests)
             d=e.dests(q);
+            if any(srcSys+"/"+names(:)==d.path & [entries.type].'=="Outport"),continue;end
             clearDest(d.path,d.idx);
             lh=add_line(char(srcSys),char(e.name+"/1"), ...
                 char(relSpec(d.path,d.idx,srcSys)),'autorouting','on');

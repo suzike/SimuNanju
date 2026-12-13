@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate docs/images/menu-structure.svg from the real action registry.
+"""Generate docs/images/menu-structure.svg from a mirror of the menu groups.
 
 This is a STRUCTURAL DIAGRAM of menu entries, not a screenshot. The README says
 so explicitly; no UI pixels are fabricated.
@@ -12,6 +12,7 @@ ROWS = [
         ("自动布局", True),
         ("排列端口块", True),
         ("精修布局（保留排布）", True),
+        ("一键综合布局", False),
         ("从块拉直线", False),
         ("按目标端口对齐", False),
         ("按源端口对齐", False),
@@ -85,7 +86,7 @@ def build():
         '<rect width="100%" height="100%" fill="#f8fafc"/>',
         f'<text x="{PAD}" y="42" font-size="24" font-weight="600" fill="#183047">SimuNanju 菜单结构</text>',
         f'<text x="{PAD}" y="68" font-size="13" fill="#52677a">'
-        '由 simunanju.actions.registry() 的 37 个条目按任务分为 7 个子菜单；这是结构示意图，不是界面截图。</text>',
+        f'由 simunanju.actions.registry() 的 {sum(len(items) for _, items in ROWS)} 个条目按任务分为 {len(ROWS)} 个子菜单；这是结构示意图，不是界面截图。</text>',
         f'<text x="{PAD}" y="88" font-size="13" fill="#52677a">'
         '第一个子菜单的前 3 项顺序固定（自动布局 / 排列端口块 / 精修布局）。</text>',
     ]

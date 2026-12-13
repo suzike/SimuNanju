@@ -37,6 +37,15 @@ assert(connected([mdl '/S/B'],'out'),'Undo did not restore B -> so.');
 ctx.undoStack().redo();
 assert(getSimulinkBlockHandle([mdl '/P5'])>0,'Redo did not recreate the parallel subsystem.');
 assert(getSimulinkBlockHandle([mdl '/P5/A'])>0,'Redo did not move A.');
+ctx.undoStack().undo();
+% Native expandSubsystem inserts a dangling stub for an originally free input.
+add_block('built-in/Gain',[mdl '/S/Free'],'Position',[90 155 140 179]);
+add_block('built-in/Terminator',[mdl '/S/Tap'],'Position',[260 155 280 175]);
+add_line([mdl '/S'],'Free/1','Tap/1');
+[sem,geo]=simunanju.layout.diagramSignature([mdl '/S']);
+simunanju.ops.splitSubsystemParallel(ctx,{[mdl '/S/Free']},struct('Name',"P5"));
+ctx.undoStack().undo();[s,g]=simunanju.layout.diagramSignature([mdl '/S']);
+assert(isequaln(sem,s) && isequaln(geo,g),'Undo failed to restore a free pin or its adjacent wiring.');
 clear simunanju.actions.registry
 ids=arrayfun(@(a) string(a.id()),simunanju.actions.registry());
 assert(any(ids=="splitSubsystem"),'SplitSubsystem missing from registry.');

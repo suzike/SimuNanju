@@ -24,15 +24,10 @@ if isempty(sys)
     error('simunanju:dispatch:noSystem', '请先选择一个模型或子系统。');
 end
 sys = getfullname(sys);
-% SearchDepth=1 仍可能包含在父图中被选中的子系统自身，故限制 Parent。
 % 查询失败应报错，不能把它当作无选择而编辑所有块。
-h = find_system(sys, 'SearchDepth', 1, 'FindAll', 'on', ...
-    'LookUnderMasks', 'all', 'FollowLinks', 'on', 'Type', 'block', ...
-    'Parent', sys, 'Selected', 'on');
-ctx = simunanju.Context(sys, num2cell(h));
-lh = find_system(sys, 'SearchDepth', 1, 'FindAll', 'on', ...
-    'FollowLinks', 'off', 'Type', 'line', 'Selected', 'on');
-if ~isempty(lh), ctx.SelectedLines = double(lh(:)); end
+[selection, lines] = simunanju.Context.diagramSelection(sys);
+ctx = simunanju.Context(sys, selection);
+if ~isempty(lines), ctx.SelectedLines = lines; end
 if ~obj.isEnabled(ctx)
     s = obj.metadata();
     error('simunanju:dispatch:disabled', ...

@@ -18,6 +18,7 @@ for k=1:3
     add_line(mdl,sprintf('BS/%d',k),sprintf('O%d/1',k));
 end
 set_param([mdl '/BS'],'OutputSignals','e1,e2,e3');
+[before,geo]=simunanju.layout.diagramSignature(mdl);
 ctx=simunanju.Context(mdl,{get_param([mdl '/BS'],'Handle')});
 r=simunanju.ops.removeSignalForward(ctx,get_param([mdl '/BS'],'Handle'), ...
     struct('Element',2));
@@ -28,6 +29,8 @@ assert(r.removedElements=="e2",'Removed element was not reported.');
 ctx.undoStack().undo();
 assert(connected([mdl '/O2'],'in'),'Undo did not restore the bus element.');
 assert(string(get_param([mdl '/BS'],'OutputSignals'))=="e1,e2,e3",'Undo did not restore OutputSignals.');
+[s1,g1]=simunanju.layout.diagramSignature(mdl);
+assert(isequaln(before,s1) && isequaln(geo,g1),'Selector labels, wiring or pin identity drifted on undo.');
 ctx.undoStack().redo();
 assert(~connected([mdl '/O2'],'in'),'Redo did not remove the element again.');
 ctx.undoStack().undo();

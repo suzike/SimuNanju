@@ -3,7 +3,7 @@ function sl_customization(cm)
 % R2023b: provider 无参返回 schema 工厂的 cell；工厂和动作回调均接收一个 cbInfo。
 %
 % The menu is grouped by task (see +simunanju/+actions/menuGroups.m) instead of
-% listing all 37 entries flat: a flat list is hard to scan and hides the
+% listing all entries flat: a flat list is hard to scan and hides the
 % difference between "arrange this layer" and "edit the hierarchy".
 try
     cm.addCustomMenuFcn('Simulink:ToolsMenu', @toolsMenuItems);
