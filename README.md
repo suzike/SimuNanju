@@ -8,8 +8,8 @@
   <img src="https://img.shields.io/badge/MATLAB-R2023b-orange" alt="MATLAB R2023b"/>
   <img src="https://img.shields.io/badge/Simulink-23.2-blue" alt="Simulink 23.2"/>
   <img src="https://img.shields.io/badge/menu%20entries-38-green" alt="38 个菜单入口"/>
-  <img src="https://img.shields.io/badge/version-1.8.0-informational" alt="1.8.0"/>
-  <img src="https://img.shields.io/badge/regressions-45%2F45-brightgreen" alt="R2023b 回归 45/45"/>
+  <img src="https://img.shields.io/badge/version-1.8.1-informational" alt="1.8.1"/>
+  <img src="https://img.shields.io/badge/regressions-46%2F46-brightgreen" alt="R2023b 回归 46/46"/>
   <img src="https://img.shields.io/badge/license-Private-red" alt="Private"/>
 </p>
 
@@ -27,6 +27,8 @@ SimuNanju 给 Simulink 的工具菜单和画布右键菜单增加布局、连线
 | 只查看结果，不改当前图 | `simunanju.previewLayout(gcs,'Mode','complete')` | 在已保存、未修改的模型上生成独立预览。 |
 
 **选区规则**：要整理一个子系统的内部，先进入该子系统。留在父图选中它，只会把它当成一个块。要排整层，先清空选择。
+
+**被拖乱的 Goto/From 标签**：在子系统内把 From 或 Goto 拖到固定块（如 Switch）上、或让连线压住它后，单选、框选或整层运行任一布局入口，工具会用局部修复候选只移动该标签块，把它放回真实连线端点的自由位置；固定块、选区外几何、接口、分支树与外部端点不动，精修模式位移每轴不超过 50 像素，一次撤销可整体回退。
 
 ## 菜单结构
 
@@ -83,7 +85,7 @@ SimuNanju 给 Simulink 的工具菜单和画布右键菜单增加布局、连线
 | slrgex_sf_car | 8 | 3 → 8 | 0 → 0 | 22 → 24 | **1.91×** |
 | slrgex_f14 | 18 | 2 → 5 | 0 → 0 | 19 → 30 | 2.00× |
 | slrgex_vdp | 13 | 0 → 2 | 0 → 0 | 10 → 21 | 3.70× |
-| slrgex_radar_eml | 12 | 0 → 0 | 0 → 0 | 2 → 8 | 4.00× |
+| slrgex_radar_eml | 12 | 0 → 0 | 0 → 0 | 2 → 6 | 3.00× |
 | slrgex_fuelsys | 20 | 0 → 13 | 0 → 0 | 23 → 46 | **6.52×（最差）** |
 | 中位数 | | | | | **1.68×** |
 
@@ -93,7 +95,7 @@ SimuNanju 给 Simulink 的工具菜单和画布右键菜单增加布局、连线
 
 ### 适用范围和已知限制
 
-- **布局质量**：综合布局后，`fuelsys`、`sf_car`、`f14` 的交叉仍分别为 11、5、4，人工原图是 0、3、2。`radar_eml` 没有交叉，但有 8 个折弯，人工是 2 个。右侧反馈线、块名、底板及信号文字仍需看图复核。
+- **布局质量**：综合布局后，`fuelsys`、`sf_car`、`f14` 的交叉仍分别为 11、5、4，人工原图是 0、3、2。`radar_eml` 没有交叉，但有 6 个折弯，人工是 2 个。右侧反馈线、块名、底板及信号文字仍需看图复核。
 - **没有合格结果时不写回**：例如 Debouncer 的候选减少了穿块和交叉，但折弯增量超过上限。可以查看 `r.reason` 和 `r.trials`，不能把没有输出算作修复成功。
 - **子系统**：只打散符合条件的可写虚拟子系统。原子子系统不打散；合并时保留使能、触发、原子等执行边界。带 Dashboard 仪表等无法安全复制的子系统不执行打散或合并。
 - **接口与信号**：端口重排适用于一个外部引脚对应一个普通端口块的接口。Bus Selector 输出名由总线元素派生，不能直接前向改名。向后删除支路时选单个接收端，不从公共干线猜测目的端。
@@ -372,7 +374,7 @@ matlab -batch "addpath(pwd,'tests'); run_gate()"
 matlab -batch "addpath(pwd,'tests'); run_gate(string(tempname),'benchmark')"
 ```
 
-第一条验证 11 个冻结模型和 45 项回归，第二条只跑基准。测试用唯一命名的副本，不覆盖随包样例。基准目录共 13 个样例：纯注释图不参与测量，Debouncer 当前没有合格输出。这两个结果单列，不计为通过。门禁以 `tests/layout_baseline.json` 中 2026-12-12 冻结的逐模型结果为准（保留当时的 `1.8.0-dev` 标记），不用中位数替代单模型判定：
+第一条验证 11 个冻结模型和 46 项回归，第二条只跑基准。测试用唯一命名的副本，不覆盖随包样例。基准目录共 13 个样例：纯注释图不参与测量，Debouncer 当前没有合格输出。这两个结果单列，不计为通过。门禁以 `tests/layout_baseline.json` 中 2026-12-12 冻结的逐模型结果为准（保留当时的 `1.8.0-dev` 标记），不用中位数替代单模型判定：
 
 - 每个模型的重叠、穿块、非正交必须仍为 **0**；
 - 任何模型的缺陷成本不得比基线差超过 **2%**（防止用一个模型的收益换另一个模型的退步）；
@@ -395,7 +397,7 @@ matlab -batch "addpath(pwd,'tests'); rows=bench_refine_quality(string(tempname))
 
 | 验收组 | R2023b 结果 | 检查内容 |
 |---|---|---|
-| 完整门禁 | 11/11 冻结模型，45/45 回归 | 0 跳过、0 错误。综合布局的 21 个用例包含在第 45 项内。缺少旧工件时自动生成 24 通道模型和对照副本。 |
+| 完整门禁 | 11/11 冻结模型，46/46 回归 | 0 跳过、0 错误。综合布局的 21 个用例包含在第 46 项内。缺少旧工件时自动生成 24 通道模型和对照副本。 |
 | 注册动作正例 | 37/37 批处理，1/1 桌面 | 逐一调用注册动作。需要输入的动作使用确定参数；设置窗口另测打开、单例、取消、关闭及保存回调。 |
 | 补充专项 | 22/22 | 分支端口、信号删除、标签解析、跨层连接、总线拆分合并、历史、PDF 等。 |
 | 真实模型矩阵 | 169 通过，75 无操作，44 不适用，0 失败 | 12 张随包图 × 24 类操作，共 288 个场景。每个场景独立复制，不覆盖输入。 |

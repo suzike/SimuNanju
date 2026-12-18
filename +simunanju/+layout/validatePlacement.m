@@ -18,6 +18,19 @@ elseif mode=="joint-terminals"
     if any(resized) || any(~movable & (dx~=0 | dy~=0)) || ~any(dx~=0 | dy~=0)
         why='只允许平移可用的端点块，不能改变接口、核心块或尺寸';return
     end
+elseif mode=="pin-repair"
+    if any(resized) || any(ports & (dx~=0 | dy~=0))
+        why='端点修复不得移动接口块或改变块尺寸';return
+    end
+    tag=ismember(types,["Goto","From"]); moved=dx~=0 | dy~=0;
+    if any(moved & ~tag),why='端点修复仅允许移动 Goto/From 标签块';return;end
+    if strcmp(policy.mode,'refine')
+        for i=reshape(find(moved),1,[])
+            if ~simunanju.layout.withinRefineShift(a,i,[dx(i) dy(i)],types(i),opts.RefineMaxShift)
+                why='端点修复超出原始碰撞或端口对齐范围';return
+            end
+        end
+    end
 elseif ismember(mode,["refine-align","selection-align"])
     if any(dx)||any(resized)||any(abs(dy)>opts.RefineMaxShift)||any(dy(ports)),why='微调超过位移上限或改变固定轴/端口';return;end
 elseif ismember(mode,["refine-routing","style-only","selection-route","fan-trunks","feedback-lanes","fan-two-sided","quiet-channels"])

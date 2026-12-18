@@ -73,9 +73,13 @@ for k = reshape(find(selected),1,[])
     % Masked and library-linked blocks are movable like any other block: an
     % alignment nudge writes Position only and never enters the block.
     if ismember(type,portBlocks) || ~strcmp(get_param(b,'Commented'),'off') || ...
-            ~strcmp(get_param(b,'Orientation'),'right') || ~isempty(get_param(b,'MoveFcn')) || ...
-            (strcmp(type,'SubSystem') && ~plainSubsystem(b))
+            ~strcmp(get_param(b,'Orientation'),'right') || ~isempty(get_param(b,'MoveFcn'))
         continue
+    end
+    % A chart is a fixed alignment reference. Never enter or move it.
+    if strcmp(type,'SubSystem') && ~plainSubsystem(b)
+        if strcmpi(get_param(b,'SFBlockType'),'NONE'),continue;end
+        selected(k)=false;
     end
     h = get_param(b,'PortHandles');
     if any(~structfun(@isempty,rmfield(h,{'Inport','Outport'}))), continue; end
@@ -113,7 +117,7 @@ for j = 1:m
 end
 e.from = e.from(1:count,:); e.to = e.to(1:count,:); e.gap = e.gap(1:count,:);
 e.pins = e.pins(1:count,:); e.path = e.path(1:count,:);
-movable = false(n,1); movable([e.from;e.to]) = true;
+movable = false(n,1); movable([e.from;e.to]) = true; movable = movable & selected;
 % Moving EITHER end of a protected wire could shift its authored waypoints or
 % a shared junction. Keep those blocks fixed, but allow them to anchor safe pins.
 movable(ii(il > 0 & ~safeIn)) = false; movable(oi(ol > 0 & ~safeOut)) = false;
@@ -138,9 +142,10 @@ while true
         gap = e.gap(ids)+shift(v)-shift(u); gap(v==k) = -gap(v==k);
         if any(gap == 0), continue; end  % never break a settled horizontal wire
         steps = unique(gap(abs(gap)<=limit));
-        % Snap ALL the way to an existing pin row, never creep toward distant
-        % rows on repeated calls. No other incident pin mismatch may get worse.
-        steps = steps(all(abs(gap-steps.')<=abs(gap),1));
+        % Snap fully to an existing row. A multi-output block can sit
+        % between two already bent wires. Preserve every straight wire and
+        % require the sum of the remaining offsets to decrease strictly.
+        steps = steps(sum(abs(gap-steps.'),1)<sum(abs(gap)));
         if isempty(steps), continue; end
         [~,ord] = sortrows([-sum(gap==steps.',1).',sum(abs(gap-steps.'),1).',abs(steps),steps]);
         for dy = reshape(steps(ord),1,[])

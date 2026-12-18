@@ -51,6 +51,7 @@ complete=strcmp(obj.id(),'completeLayout');
 if ~complete
     hint=emptyLayerHint(scope,isempty(selection) && strcmp(obj.id(),'autoLayout'));
     if ~isempty(hint)
+        clear dismiss unlock
         showNotice(interactive,hint); return
     end
 end
@@ -124,22 +125,22 @@ end
         if ~isempty(r.trials) && all(~cellfun(@isempty,{r.trials.errorId}))
             showNotice(interactive,['所有候选均执行失败；原图未改动。' newline r.trials(1).reason]);
         else
-            b=r.baseline; clean=b.numBlockOverlaps==0&&b.numLinesCrossingBlocks==0&& ...
-                b.numNonOrthogonalSegments==0&&b.numCrossings==0;
-            if clean
-                text=['原图已满足质量门（0 重叠 / 0 穿块 / 0 非正交 / 0 交叉），' ...
-                    '没有更优候选；已保留原图。'];
-            else
-                text='没有候选通过全部质量检查；已保留原图。';
+            b=r.baseline; source='已保存的图层';
+            if isfield(r,'liveBaseline'),b=r.liveBaseline;source='当前未保存画布';end
+            span='整层';if ~isempty(selection),span=sprintf('选中 %d 个块',numel(selection));end
+            text=sprintf('未改动：%s（%s，%s）\n重叠 %d，穿块 %d，斜线 %d，交叉 %d，折弯 %d。', ...
+                scope,source,span,b.numBlockOverlaps,b.numLinesCrossingBlocks,b.numNonOrthogonalSegments,b.numCrossings,b.numBends);
+            if ~isempty(r.reason),text=[text newline r.reason];end
+            reasons=string({r.trials.reason});
+            relevant=startsWith(reasons,'regression:') | contains(reasons,'拒绝') | ...
+                strcmp({r.trials.strategy},'pin-repair');
+            show=find(relevant & strlength(reasons)>0,3);
+            for k=reshape(show,1,[])
+                text=[text newline '• ' r.trials(k).strategy ': ' r.trials(k).reason]; %#ok<AGROW>
             end
-            shown=0;
-            for k=1:numel(r.trials)
-                if isempty(r.trials(k).reason), continue; end
-                text=[text newline '• ' r.trials(k).strategy ': ' r.trials(k).reason];
-                shown=shown+1;
-                if shown>=3, break; end
+            if isempty(show) && b.numBends>0 && ~b.numBlockOverlaps && ~b.numLinesCrossingBlocks
+                text=[text newline '剩余折弯未找到满足约束的直连方案。'];
             end
-            if isempty(r.trials), text=[text newline '（没有运行任何策略）']; end
             showNotice(interactive,text);
         end
     end
@@ -222,7 +223,14 @@ try
 catch
     return
 end
-if size(g.edges,1) > 0, return; end
+if ~isempty(g.edges), return; end
+% Interface-to-tag and interface-to-switch wires are real even when the
+% induced graph has no core-to-core edge. A collision is also actionable.
+if ~isempty(get_param(scope,'Lines')),return;end
+if numel(g.allBlocks)>1
+    q=simunanju.metrics.layoutMetrics(scope);
+    if q.numBlockOverlaps>0,return;end
+end
 % A bank In -> unary stage -> Out has no core-to-core edge, yet has real
 % paths to straighten. Don't turn a negative core-graph test into a no-op.
 if allowPortChains && simunanju.layout.portChainOrder(scope,struct('Probe',true)), return; end

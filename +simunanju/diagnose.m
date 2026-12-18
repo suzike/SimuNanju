@@ -74,8 +74,16 @@ end
 % --- run --------------------------------------------------------------------
 t = tic;
 try
-    r = simunanju.previewLayout(scope, 'OutputDir', outDir, 'OpenPreview', false, ...
-        'ForceReevaluate', true);
+    [selected,~]=simunanju.Context.diagramSelection(scope);
+    fprintf('selection    : %d block(s) (0 = whole layer)\n',numel(selected));
+    args={'Selection',cell2mat(selected),'OutputDir',outDir,'OpenPreview',false};
+    if strcmp(get_param(root,'Dirty'),'on') || ~isfile(get_param(root,'FileName'))
+        fprintf('input        : current unsaved diagram (not the disk file)\n');
+        r=simunanju.previewCurrentDiagram(scope,args{:});
+    else
+        fprintf('input        : saved diagram\n');
+        r=simunanju.previewLayout(scope,args{:},'ForceReevaluate',true);
+    end
 catch ME
     fprintf('run          : ERROR %s\n', ME.message);
     r = struct(); return
@@ -123,7 +131,7 @@ v = NaN; if isstruct(m) && isfield(m,name) && isnumeric(m.(name)) && isscalar(m.
 end
 
 function v = simunanjuVersion()
-v = '1.8.0';
+v = '1.8.1';
 end
 
 function out = ternary(c,a,b)

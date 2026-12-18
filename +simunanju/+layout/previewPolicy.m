@@ -10,7 +10,7 @@ fullRefine=["align-ports","refine-routing","refine-align","refine-overlaps","fan
 regionRefine=["selection-route","refine-align","selection-refine"];
 allowed=unique([fullAuto,regionAuto,fullRefine,regionRefine,"selection-align","height-fit", ...
     "refine-height-fit","style-only","deconflict","separate-x","separate-y","collector-fit", ...
-    "local-repair","fit-and-repair","paths-and-repair","axis-flow","port-layers-pitch","align-ports","components","sift","sift-ports","port-chains","terminal-polish","port-chains-by-signal","feedback-lanes","tight-rows","fan-two-sided","virtual-flow","quiet-channels","joint-terminals"]);
+    "local-repair","fit-and-repair","paths-and-repair","axis-flow","port-layers-pitch","align-ports","components","sift","sift-ports","port-chains","terminal-polish","port-chains-by-signal","feedback-lanes","tight-rows","fan-two-sided","virtual-flow","quiet-channels","joint-terminals","pin-repair"]);
 explicit=reshape(string(opt.Strategies),1,[]);
 if ~all(ismember(explicit,allowed)),error('simunanju:preview:Strategy','存在未知的候选布局。');end
 if any(explicit=="port-chains-by-signal") && numel(explicit)~=1
@@ -52,9 +52,10 @@ if isempty(explicit)
         end
         if height, modes=["refine-height-fit",modes];end
     end
+    modes=["pin-repair",modes];
 else
     modes=explicit;
-    if mode=="refine" && any(~ismember(modes,[fullRefine,regionRefine,"selection-align","refine-height-fit","style-only","fan-two-sided","quiet-channels"]))
+    if mode=="refine" && any(~ismember(modes,[fullRefine,regionRefine,"selection-align","refine-height-fit","style-only","fan-two-sided","quiet-channels","pin-repair"]))
         error('simunanju:preview:Mode','改进布局不能调用任意全图重排策略。');
     end
     if t.restricted

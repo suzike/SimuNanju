@@ -64,7 +64,7 @@ sourceChecksum = Simulink.getFileChecksum(file);
 % second fingerprint of the freshly loaded trial. This also catches any
 % branch changes introduced by loading the renamed copy.
 sourceBranches=[];
-if any(ismember(policy.modes,["fan-two-sided","quiet-channels","joint-terminals"]))
+if any(ismember(policy.modes,["fan-two-sided","quiet-channels","joint-terminals","pin-repair"]))
     [originalSemantic,originalGeometry,sourceBranches]=simunanju.layout.diagramSignature(scope);
 else
     [originalSemantic,originalGeometry]=simunanju.layout.diagramSignature(scope);
@@ -136,6 +136,12 @@ for i = 1:numel(modes)
     if cancelled(opts), report.cancelled=true; break; end
     t=tic;
     inputFile=file; expectedChecksum=sourceChecksum; seed=baseline; seedName='原图';
+    if mode=="pin-repair" && (seed.numSignalLines==0 || ...
+            (seed.numBlockOverlaps==0 && seed.numLinesCrossingBlocks==0 && seed.numBends==0 && seed.numNonOrthogonalSegments==0))
+        report.trials(end+1)=struct('strategy',char(mode),'accepted',false, ...
+            'reason','没有需要处理的连线或标签冲突。','metrics',[],'seconds',0,'errorId','');
+        continue
+    end
     if mode=="terminal-polish" && ~isempty(bestKey)
         % Don't alter the trajectory of the multi-sweep solver. A locally
         % improved *intermediate* seed can prevent a much better later sweep.
@@ -316,6 +322,24 @@ try
             [changed,applyNote]=simunanju.layout.routeTwoSidedFans(scope,opt.IsCancelled);
         end
         if ~changed,trial.reason=applyNote;return;end
+    elseif mode=="pin-repair"
+        [plan,applyNote]=simunanju.layout.pinRepair(scope,c.policy.names,c.policy.mode,opt.RefineMaxShift,opt.IsCancelled);
+        if isempty(plan),trial.reason=char(applyNote);return;end
+        c.fromWinner=false; c.seedGeometry=c.geometry; c.seedBranches=c.sourceBranches;
+        for k=1:numel(plan.blocks)
+            set_param(plan.blocks(k),'Position',plan.positions(k,:));
+            if ~isequal(get_param(plan.blocks(k),'Position'),plan.positions(k,:))
+                trial.reason='标签位置被编辑器取整，保留其他候选。';return
+            end
+        end
+        for k=1:numel(plan.lines)
+            line=plan.lines(k); q=plan.points{k};
+            if ~ishandle(line),trial.reason='移动标签后分支已改变。';return;end
+            p=get_param(line,'Points');
+            if ~isequal(p([1 end],:),q([1 end],:)),trial.reason='实际引脚或分叉点与计划不一致。';return;end
+            set_param(line,'Points',q);
+            if ~isequal(get_param(line,'Points'),q),trial.reason='实际折点与计划不一致。';return;end
+        end
     elseif mode=="fan-trunks"
         [~,c.seedGeometry]=simunanju.layout.diagramSignature(scope);
         if c.policy.restricted, allowed=c.names; else, allowed=strings(0,1); end
@@ -390,7 +414,7 @@ end
 
 function [ok,why,q]=judge(scope,mode,opt,c,baseline)
 ok=false; q=[];
-protectTree=ismember(mode,["fan-two-sided","quiet-channels","joint-terminals"]);
+protectTree=ismember(mode,["fan-two-sided","quiet-channels","joint-terminals","pin-repair"]);
 if protectTree
     [sem,geo,branches]=simunanju.layout.diagramSignature(scope);
     if ~isequal(branches,c.seedBranches) || ~isequal(geo.orientations,c.seedGeometry.orientations)

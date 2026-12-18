@@ -55,7 +55,7 @@ if policy.restricted && ~isempty(names),outside=simunanju.layout.selectionGuard(
 key=struct('mode',policy.mode,'scope',sort(policy.requested),'partial',policy.restricted,'eligible',sort(policy.names), ...
     'strategies',policy.modes,'includePortless',opts.IncludeBlocksWithoutPorts,'heights',policy.optimizeHeight, ...
     'shift',opts.RefineMaxShift,'gap',[opts.HGap opts.VGap opts.PortMargin],'order',opts.OrderIterations, ...
-    'style',style,'label','verified-portfolio-v3');
+    'style',style,'label','verified-portfolio-v4');
 if ~opts.ForceReevaluate && ~isempty(policy.names) && ...
         simunanju.layout.repeatReceipt('check',file,suffix,key,sem0,geo0,style0,checksum)
     metrics=simunanju.metrics.layoutMetrics(scope);
@@ -152,9 +152,7 @@ if any(a(fixed,:)~=b(fixed,:),'all'),ok=false;return;end
 d=b(:,1:2)-a(:,1:2);
 for k=reshape(find(any(d~=0,2)),1,[])
     if resize(k), if d(k,1)~=0,ok=false;return;end;continue;end
-    touched=all(a(k,1:2)<a(:,3:4)&a(:,1:2)<a(k,3:4),2);touched(k)=false;
-    if any(touched), within=all(abs(d(k,:))<=50);else,within=d(k,1)==0&&abs(d(k,2))<=o.RefineMaxShift;end
-    if ~within,ok=false;return;end
+    if ~simunanju.layout.withinRefineShift(a,k,d(k,:),types{k},o.RefineMaxShift),ok=false;return;end
 end
 end
 
