@@ -20,6 +20,20 @@ for k=1:numel(extra)
         e(k)=candidate.(extra{k});
     end
 end
+compact=[ratioPenalty(base,candidate,'layoutArea'),ratioPenalty(base,candidate,'totalLineLength'), ...
+    ratioPenalty(base,candidate,'layoutWidth'),ratioPenalty(base,candidate,'layoutHeight'), ...
+    ratioPenalty(base,candidate,'aspectRatio'),scalarOrInf(candidate,'aspectRatio')];
 key=[candidate.numBlockOverlaps,b(1)>0,b(2)>0,mean(b./max(1,a)), ...
-     b(1),b(2),b(3),b(4),candidate.totalLineLength,candidate.layoutArea,e];
+     b(1),b(2),b(3),b(4),compact,candidate.totalLineLength,candidate.layoutArea,e];
+end
+function p=ratioPenalty(base,candidate,name)
+[b,bok]=scalar(base,name);[c,cok]=scalar(candidate,name);
+if ~cok,p=Inf;return;end
+if ~bok||b<=0,p=0;return;end
+p=max(0,c/b-1);
+end
+function v=scalarOrInf(s,name),[v,ok]=scalar(s,name);if ~ok,v=Inf;end;end
+function [v,ok]=scalar(s,name)
+v=NaN;ok=isstruct(s)&&isscalar(s)&&isfield(s,name);if ~ok,return;end
+v=s.(name);ok=isnumeric(v)&&isscalar(v)&&isreal(v)&&isfinite(v)&&v>=0;if ~ok,v=NaN;end
 end

@@ -21,6 +21,7 @@ checkWireShapes(mdl);
 checkBranches(mdl);
 checkFeedback(mdl);
 checkGate();
+checkEnvelope();
 checkBendTrade();
 checkChannelGate();
 fprintf('test_metric_gate: all assertions passed\n');
@@ -333,6 +334,44 @@ expect(base,snapshot(0,8,0,48,90),false,'numBends');   % cost rises
 flat=snapshot(0,27,0,110,41);
 expect(flat,snapshot(0,3,0,41,66),true,'improved');
 expect(flat,snapshot(0,3,1,41,66),false,'numNonOrthogonalSegments'); % a new diagonal
+end
+
+function checkEnvelope()
+% Placement candidates reject catastrophic canvas growth, while refinement
+% and routing-only candidates retain the advisory-only behavior.
+a = snapshot(2,2,2,20,10);
+a.layoutArea = 100; a.totalLineLength = 100;
+a.layoutWidth = 100; a.layoutHeight = 100; a.aspectRatio = 2;
+b = a; b.numCrossings = 10; b.layoutArea = 801;
+[ok,why,report] = simunanju.metrics.qualityEnvelope(a,b,'port-layers');
+assert(~ok && report.enabled && contains(why,'layoutArea') && contains(why,'envelope regression'));
+
+b = a; b.numCrossings = 10; b.aspectRatio = 17;
+[ok,why] = simunanju.metrics.qualityEnvelope(a,b,'auto');
+assert(~ok && contains(why,'aspectRatio'));
+
+b = a; b.numCrossings = 10; b.layoutArea = 901; b.aspectRatio = 25;
+[ok,~,report] = simunanju.metrics.qualityEnvelope(a,b,'refine-routing');
+assert(ok && ~report.enabled && ~isempty(report.warnings), ...
+    'Refinement must report, but not veto, compactness warnings.');
+
+% The ordinary gate must expose the envelope reason before accepting a hard
+% routing improvement that would create a catastrophic canvas.
+b = a; b.numCrossings = 1; b.layoutArea = 801;
+[ok,why] = simunanju.metrics.qualityGate(a,b,'port-layers');
+assert(~ok && contains(why,'envelope regression'));
+
+% Compactness is a tie-break after the protected routing counts.
+small = a; small.numCrossings = 1; small.layoutArea = 120;
+large = small; large.layoutArea = 300;
+kSmall = simunanju.metrics.rankingKey(a,small);
+kLarge = simunanju.metrics.rankingKey(a,large);
+assert(kSmall(9) < kLarge(9) || kSmall(10) < kLarge(10), ...
+    'Compact candidates must rank ahead when protected counts tie.');
+for name = {'lane-refine','route-only','direct-paths','fan-trunks'}
+    [~,~,report] = simunanju.metrics.qualityEnvelope(a,b,name{1});
+    assert(report.enabled, 'Placement envelope missing strategy %s.',name{1});
+end
 end
 
 function s=snapshot(overlap,through,nonorth,cross,bends)

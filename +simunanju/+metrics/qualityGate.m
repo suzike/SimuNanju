@@ -1,19 +1,24 @@
-function [accepted,reason] = qualityGate(base,candidate,strategy)
+function [accepted,reason,envelope] = qualityGate(base,candidate,strategy)
 %QUALITYGATE 在调用方已独立确认拓扑等价后比较两个布局快照。越小越好。
 %   硬计数：重叠、穿块、非正交、端口 X、端口 Y 序、三向分叉。
 %   硬计数与交叉数不得增加；任一严格下降即可通过。
-%   折弯数原则上也不得增加；唯一的例外是“正交化交换”：当重叠、穿块、
-%   非正交与交叉均不增加，且穿块、交叉两者都严格下降、非正交不增加，
-%   并且加权缺陷成本 8*交叉+10*穿块+3*非正交+折弯 严格下降时，允许折弯增加。
+%   折弯数原则上也不得增加。无块重叠时，可以用额外折弯换取穿块严格
+%   下降且交叉不增加，或同时减少交叉与穿块；加权缺陷成本仍须下降。
 %   这避免把“去掉斜线/交叉/穿块但多了拐角”的修复整票否决。
 %   若全部持平，仅在可比的总线长、布局面积、左右边界数都不增加
 %   且至少一项下降时通过。线长/面积的浮点比较留 32 ULP 的舍入余量。
 %   score、反馈方向、硬违规总和均不能作为通过的理由。
 %   三个几何硬计数及交叉、折弯必须可比；旧快照可从 hard 取硬计数。
 %   可选项双方均未测则跳过；已测计数/指标单方缺失不视为 0。
+%   普通放置候选另受 qualityEnvelope 的灾难级面积、线长、宽高和纵横比护栏；
+%   精修与局部走线候选只记录该护栏的警告。
 %   快照可以没有 canCompare 字段；如果显式提供，它必须为标量 true/1。
 
 if nargin<3, strategy=''; end
+% Placement candidates get a broad compactness guard. Refinement and routing
+% candidates remain governed by their existing local invariants. Keep the
+% report available to callers without changing the two-output API.
+[envelopeOk,envelopeReason,envelope] = simunanju.metrics.qualityEnvelope(base,candidate,strategy);
 % This is a display convention, NOT a relaxation of port identity. Only the
 % explicit numbered-chain strategy can trade output-block Y order for four
 % measurable facts: a crossing disappears, all routes are straight, input
@@ -27,6 +32,10 @@ channelGain=false;
 accepted = false; displayTrade=false;
 if ~ready(base) || ~ready(candidate)
     reason = 'cannot compare: expected scalar metric snapshots (canCompare must be true when supplied)';
+    return
+end
+if envelope.enabled && ~envelopeOk
+    reason = envelopeReason;
     return
 end
 % 第一列为测量值，第二列为旧/嵌套的同义字段（不使用可能过期的聚合值）。
@@ -184,8 +193,22 @@ function tf = bendTradeAllowed(base,candidate)
 [bh,sh]=measurement(base,'numLinesCrossingBlocks',''); [ch,th]=measurement(candidate,'numLinesCrossingBlocks','');
 [bn,sn]=measurement(base,'numNonOrthogonalSegments',''); [cn,tn]=measurement(candidate,'numNonOrthogonalSegments','');
 [bb,sb]=measurement(base,'numBends',''); [cb,tb]=measurement(candidate,'numBends','');
-tf = all([sc sh sn sb tc th tn tb]==1) && cc<bc && ch<bh && cn<=bn && ...
-    cb <= bb + 2*(bn-cn) + (bh-ch) + (bc-cc) && ...
+% Removing a line-through-block defect is a valid orthogonalisation trade even
+% when the input already has crossings at the same count. A through-block
+% segment is visually destructive and the weighted cost must still decrease.
+% Crossing reduction remains the stronger case, while both cases forbid new
+% diagonals and require every measured hard defect to improve or hold.
+% A bend increase normally requires both crossing and through-block gains.
+% A clean input with no block overlap may trade bends for removing a
+% through-block line even when its crossing count is unchanged.
+gain = (cc<bc && ch<bh) || ...
+    (ch<bh && cc<=bc && base.numBlockOverlaps==0);
+bendBudget = bb + 2*(bn-cn) + (bh-ch) + (bc-cc);
+if base.numBlockOverlaps==0 && ch<bh && cc==bc
+    bendBudget = bb + 2*(bh-ch) + 2*(bn-cn);
+end
+tf = all([sc sh sn sb tc th tn tb]==1) && gain && cn<=bn && ...
+    cb <= bendBudget && ...
     (8*cc+10*ch+3*cn+cb) < (8*bc+10*bh+3*bn+bb);
 end
 

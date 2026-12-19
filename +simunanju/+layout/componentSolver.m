@@ -4,8 +4,9 @@ function [xy, info] = componentSolver(g, opt)
 %   boolean chains (one per function) that share the canvas. A global layered
 %   solve interleaves those chains, which is where most crossings and the
 %   squeezed columns come from. This solves each weakly connected component
-%   with the same layered solver and channel routing, then stacks the groups
-%   in their original top-to-bottom order.
+%   with the same layered solver and channel routing, then packs the groups
+%   into deterministic rows. The previous implementation stacked every group
+%   below the preceding one, making multi-component diagrams unnecessarily tall.
 %
 %   [xy, info] = componentSolver(g, opt)
 %   opt: HGap, VGap, OrderIterations, PortRows, BalanceLayers, RootNodes
@@ -59,17 +60,82 @@ for c = 1:nc
     info.deferredLongEdges=info.deferredLongEdges+li.deferredLongEdges;
     for j = 1:numel(compRows{c}), info.routes{compRows{c}(j)} = li.routes{j}; end
 end
-% Pack: original top-to-bottom order, one group under the next.
-[~,ord] = sort(key);
-yoff = 0;
+% Pack independent groups into deterministic shelves instead of stacking every
+% group below the preceding one. Original top-to-bottom order remains the
+% stable placement order.
+[xy,info] = packComponents(xy,info,comps,bbox,key,compRows,opt);
+end
+
+function [xy,info] = packComponents(xy,info,comps,bbox,key,compRows,opt)
+%PACKCOMPONENTS Deterministic shelf packing with an area-derived target width.
+nc = numel(comps);
+if nc == 0, return; end
+gapX = max(0,double(opt.HGap));
+gapY = max(0,double(opt.VGap));
+width = bbox(:,3)-bbox(:,1);
+height = bbox(:,4)-bbox(:,2);
+finite = isfinite(width) & isfinite(height) & width >= 0 & height >= 0;
+if ~all(finite)
+    [xy,info] = verticalFallback(xy,info,comps,bbox,key,compRows,gapY);
+    return
+end
+target = packingWidth(width,height,gapX,nc,opt);
+[~,ord] = sortrows([key(:),(1:nc).']);
+shelfY = zeros(0,1); shelfX = zeros(0,1); shelfH = zeros(0,1);
 for j = 1:numel(ord)
-    c = ord(j); idx = comps{c};
-    shift = [0 yoff] - bbox(c,1:2);
+    c = ord(j); w = width(c); h = height(c);
+    [s,ok] = findShelf(shelfY,shelfX,shelfH,w,target);
+    if ~ok
+        if isempty(shelfY), y = 0; else, y = max(shelfY+shelfH)+gapY; end
+        s = numel(shelfY)+1; shelfY(s,1)=y; shelfX(s,1)=0; shelfH(s,1)=h;
+    else
+        y = shelfY(s); shelfH(s) = max(shelfH(s),h);
+    end
+    x = shelfX(s); shelfX(s) = shelfX(s)+w+gapX;
+    idx = comps{c}; shift = [x y]-bbox(c,1:2);
     xy(idx,:) = xy(idx,:) + shift;
     for r = reshape(compRows{c},1,[])
-        if ~isempty(info.routes{r}), info.routes{r} = info.routes{r} + shift; end
+        if ~isempty(info.routes{r}), info.routes{r} = info.routes{r}+shift; end
     end
-    yoff = yoff + (bbox(c,4)-bbox(c,2)) + 90;
+end
+end
+
+function target = packingWidth(width,height,gapX,nc,opt)
+%PACKINGWIDTH Use a bounded width derived from component area.
+if isfield(opt,'PackWidth') && isnumeric(opt.PackWidth) && isscalar(opt.PackWidth) && ...
+        isfinite(opt.PackWidth) && opt.PackWidth > 0
+    target = double(opt.PackWidth);
+else
+    area = sum(width.*height); desired = sqrt(max(area,1)*1.8);
+    oneRow = sum(width)+max(0,nc-1)*gapX;
+    bands = max(1,ceil(sqrt(nc)));
+    medianWidth = median(width);
+    balanced = bands*medianWidth+max(0,bands-1)*gapX;
+    target = min(max([max(width),desired,balanced]),oneRow);
+end
+target = max(target,max(width));
+end
+
+function [s,ok] = findShelf(shelfY,shelfX,shelfH,w,target) %#ok<INUSD>
+% Return the lowest, then leftmost shelf with enough remaining width.
+ok = false; s = 0;
+if isempty(shelfY), return; end
+feasible = find(shelfX+w <= target+1e-9);
+if isempty(feasible), return; end
+[~,ix] = sortrows([shelfY(feasible),shelfX(feasible),feasible],[1 2 3]);
+s = feasible(ix(1)); ok = true;
+end
+
+function [xy,info] = verticalFallback(xy,info,comps,bbox,key,compRows,gapY)
+% Safe legacy placement used only when a component bbox is invalid.
+[~,ord] = sortrows([key(:),(1:numel(comps)).'],[1 2]); yoff = 0;
+for j = 1:numel(ord)
+    c = ord(j); idx = comps{c}; shift = [0 yoff]-bbox(c,1:2);
+    xy(idx,:) = xy(idx,:) + shift;
+    for r = reshape(compRows{c},1,[])
+        if ~isempty(info.routes{r}), info.routes{r} = info.routes{r}+shift; end
+    end
+    yoff = yoff+(bbox(c,4)-bbox(c,2))+gapY;
 end
 end
 

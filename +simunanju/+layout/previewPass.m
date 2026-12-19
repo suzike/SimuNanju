@@ -436,6 +436,15 @@ if ~isequaln(simunanju.layout.styleSnapshot(scope),c.expectedStyle)
     why='拒绝：显示样式与源图上预先计算的目标不符';return
 end
 q=simunanju.metrics.layoutMetrics(scope);
+try
+    scene=simunanju.layout.sceneModel(scope);
+    [sceneOk,sceneWhy]=simunanju.layout.validateSceneModel(scene);
+catch ME
+    sceneOk=false; sceneWhy=ME.message;
+end
+if ~sceneOk
+    why=['拒绝：场景快照无效：' sceneWhy]; return
+end
 [ok,why]=simunanju.metrics.qualityGate(baseline,q,mode);
 if ok && protectTree && c.fromWinner
     % When a previous winner seeded the polish, protect that layout too.

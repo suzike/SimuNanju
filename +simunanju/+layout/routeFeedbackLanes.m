@@ -18,7 +18,8 @@ arguments
     opts.Stub (1,1) double {mustBeFinite,mustBePositive} = 12
 end
 
-report = struct('changed',0,'reverted',0,'nets',0,'top',0);
+report = struct('changed',0,'reverted',0,'nets',0,'top',0, ...
+    'left',0,'right',0,'candidates',0,'reason','');
 blocks = find_system(scope,'SearchDepth',1,'FindAll','on','LookUnderMasks','all', ...
     'FollowLinks','on','Type','block');
 blocks = blocks(:); blocks(blocks == get_param(scope,'Handle')) = [];
@@ -45,55 +46,70 @@ for r = 1:numel(roots)
     h = roots(r);
     sp = get_param(h,'SrcPortHandle');
     if isempty(sp) || sp == -1, continue; end
-    srcPt = get_param(sp,'Position');
+    srcPt = double(get_param(sp,'Position'));
     dsts = collectDests(h);
     if isempty(dsts), continue; end
     % Feedback = every destination port sits left of the source port.
     if ~all(dsts(:,1) < srcPt(1) - 1), continue; end
-    report.nets = report.nets + 1;
-    lane = lane + 1;
-    laneY = bottom + opts.LaneGap + (lane-1)*opts.NetPitch;
+    report.nets = report.nets + 1; lane = lane + 1;
     old = snapshotTree(h);
-    before = treeCrossings(scope,h);
-    ok = applyLane(h, srcPt, dsts, laneY, pos, right, opts.Stub);
-    if ~ok
+    base=safeMetrics(scope); bestMode=0; bestKey=sceneKey(base,0);
+    modes=[0 1 2 3 4];
+    for mode=modes
         restoreTree(old);
-        report.reverted = report.reverted + 1;
-        continue
-    end
-    % Keep the lane only if it does not introduce a block hit.
-    if treeHitsBlocks(h, pos)
-        restoreTree(old);
-        report.reverted = report.reverted + 1;
-        lane = lane - 1;
-        continue
-    end
-    bottomSnap = snapshotTree(h);
-    bottomCross = treeCrossings(scope,h);
-    if isfinite(before) && bottomCross > before
-        % A lane that adds crossings is not an improvement over the auto-router.
-        restoreTree(old);
-        report.reverted = report.reverted + 1;
-        lane = lane - 1;
-        continue
-    end
-    % A loop whose forward path runs along the bottom is better served by a
-    % top lane. Try it and keep it only when it strictly reduces this net's
-    % crossings; otherwise restore the bottom lane unchanged.
-    topY = top - opts.LaneGap - (lane-1)*opts.NetPitch;
-    if applyLane(h, srcPt, dsts, topY, pos, right, opts.Stub) && ~treeHitsBlocks(h, pos)
-        topCross = treeCrossings(scope,h);
-        if topCross < bottomCross
-            report.top = report.top + 1;
+        if mode==0
+            ok=true;
+        elseif mode==1
+            ok=applyLane(h,srcPt,dsts,bottom+opts.LaneGap+(lane-1)*opts.NetPitch,pos,right,opts.Stub);
+        elseif mode==2
+            ok=applyLane(h,srcPt,dsts,top-opts.LaneGap-(lane-1)*opts.NetPitch,pos,right,opts.Stub);
+        elseif mode==3
+            ok=applySideLane(h,srcPt,dsts,min(pos(:,1))-opts.LaneGap-(lane-1)*opts.NetPitch,true);
         else
-            restoreTree(bottomSnap);
+            ok=applySideLane(h,srcPt,dsts,max(pos(:,3))+opts.LaneGap+(lane-1)*opts.NetPitch,false);
         end
-    else
-        restoreTree(bottomSnap);
+        report.candidates=report.candidates+1;
+        if ~ok || treeHitsBlocks(h,pos), continue; end
+        candidate=safeMetrics(scope);
+        if ~candidateAllowed(base,candidate), continue; end
+        key=sceneKey(candidate,mode);
+        if lexLess(key,bestKey), bestMode=mode; bestKey=key; end
     end
-    report.changed = report.changed + 1;
+    restoreTree(old);
+    if bestMode==0, report.reverted=report.reverted+1; continue; end
+    if bestMode==1
+        ok=applyLane(h,srcPt,dsts,bottom+opts.LaneGap+(lane-1)*opts.NetPitch,pos,right,opts.Stub);
+    elseif bestMode==2
+        ok=applyLane(h,srcPt,dsts,top-opts.LaneGap-(lane-1)*opts.NetPitch,pos,right,opts.Stub);
+        report.top=report.top+ok;
+    elseif bestMode==3
+        ok=applySideLane(h,srcPt,dsts,min(pos(:,1))-opts.LaneGap-(lane-1)*opts.NetPitch,true);
+        report.left=report.left+ok;
+    else
+        ok=applySideLane(h,srcPt,dsts,max(pos(:,3))+opts.LaneGap+(lane-1)*opts.NetPitch,false);
+        report.right=report.right+ok;
+    end
+    if ok && ~treeHitsBlocks(h,pos), report.changed=report.changed+1; else, restoreTree(old); report.reverted=report.reverted+1; end
 end
+report.reason=sprintf('全局反馈通道候选 %d 个，采用 %d 条。',report.candidates,report.changed);
 end
+
+function q=safeMetrics(scope), q=simunanju.metrics.layoutMetrics(scope); end
+function tf=candidateAllowed(a,b)
+tf=b.numBlockOverlaps<=a.numBlockOverlaps && b.numLinesCrossingBlocks<=a.numLinesCrossingBlocks && ...
+    b.numNonOrthogonalSegments<=a.numNonOrthogonalSegments && b.numCrossings<=a.numCrossings && ...
+    b.numSelfCrossingFeedbackLoops<=a.numSelfCrossingFeedbackLoops && ...
+    b.totalTooSmallLineLineDistance<=a.totalTooSmallLineLineDistance+32*eps(max([1 a.totalTooSmallLineLineDistance b.totalTooSmallLineLineDistance]));
+end
+function k=sceneKey(q,mode), k=[q.numSelfCrossingFeedbackLoops q.numCrossings q.numLinesCrossingBlocks q.numNonOrthogonalSegments q.totalTooSmallLineLineDistance q.numBends q.totalLineLength q.layoutArea q.aspectRatio mode]; end
+function tf=lexLess(a,b), i=find(a~=b,1); tf=~isempty(i)&&a(i)<b(i); end
+function ok=applySideLane(root,srcPt,dsts,x,left)
+ok=false; if isempty(dsts),return;end; if left&&x>=srcPt(1)||~left&&x<=srcPt(1),return;end
+kids=get_param(root,'LineChildren');kids=kids(kids>0); if numel(kids)<size(dsts,1)-1,return;end
+[~,o]=sort(dsts(:,2));dsts=dsts(o,:); set_param(root,'Points',compactPoints([srcPt;x srcPt(2);x dsts(1,2);dsts(1,:)]));
+for i=2:size(dsts,1),set_param(kids(i-1),'Points',compactPoints([x dsts(i,2);dsts(i,:)]));end;ok=true;
+end
+function p=compactPoints(p),p=p([true;any(diff(p,1,1)~=0,2)],:);end
 
 function dsts = collectDests(root)
 % All destination port positions of one line tree.
@@ -222,7 +238,7 @@ for k = 1:numel(snap)
 end
 end
 
-function n = treeCrossings(scope, root)
+function n = treeCrossings(scope, root) %#ok<DEFNU>
 % Proper intersections between this tree and every other net in the scope.
 % Used as a do-no-harm test for feedback lanes; NaN when the pair count would
 % be too large to measure cheaply.
