@@ -143,6 +143,13 @@ S.hard = hard;
 S.unsupported = struct( ...
     'name',   {'numLabelsNotBelowNextToSource'}, ...
     'reason', {'本版没有测量标签相对源端的渲染位置'});
+% Explicit measurement contract. Unknown or proxy-only values must be visible
+% to callers and release gates instead of being interpreted as zero.
+S.measurementStatus = 'partial';
+S.unmeasuredReasons = {'rendered label boxes are not measured'; ...
+    'feedback self-crossing count may be NaN when cycle enumeration exceeds budget'};
+S.measuredRenderedBoxes = false;
+S.hasUnmeasuredMetrics = true;
 S.score = weightedScore(S);
 end
 

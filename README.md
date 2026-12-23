@@ -8,7 +8,7 @@
   <img src="https://img.shields.io/badge/MATLAB-R2023b-orange" alt="MATLAB R2023b"/>
   <img src="https://img.shields.io/badge/Simulink-23.2-blue" alt="Simulink 23.2"/>
   <img src="https://img.shields.io/badge/menu%20entries-38-green" alt="38 个菜单入口"/>
-  <img src="https://img.shields.io/badge/version-1.9.0-informational" alt="1.9.0"/>
+  <img src="https://img.shields.io/badge/version-1.10.0-informational" alt="1.10.0"/>
   <img src="https://img.shields.io/badge/regressions-46%2F46-brightgreen" alt="R2023b 回归 46/46"/>
   <img src="https://img.shields.io/badge/license-Private-red" alt="Private"/>
 </p>
@@ -487,6 +487,23 @@ matlab -batch "addpath(pwd,'tests'); e=run_complex_preview_test(string(tempname)
 综合布局的预览阶段实测 85.73 秒，包含保存重开与复核，不含仿真和导图。交叉减少，但正交化比原输入多出 114 个折弯。该图超过端点联合搜索的 120 块预算。同一份输入另作版本对照：1.7.0 默认自动布局为 266 交叉和 406 折弯，1.8.0 默认自动布局为 262 和 406。仅运行保留旧线的通道候选会把交叉从 799 增到 948，因此质量门拒绝它。
 
 另在已打开的空调、燃油和飞控示例副本上，分别对 18、19、14 个可达块执行 4 次「高亮所有来源」和「清除高亮」。高亮耗时 0.55–1.29 秒，清除 0.54–0.92 秒。此处不含加载模型。两次干净批处理首个高亮正例（含夹具加载和校验）分别为 62.4 和 70.5 秒，不能据此估算已打开图层的交互延迟。所有计时均为本机观测，不作性能承诺。
+
+## 显式 MoRe 高质量后端
+
+在已安装并授权 MES MoRe 5.13 的 R2023b 环境中，可以显式调用 `simunanju.previewMoreLayout`。该入口在私有副本上调用官方 `mes.more.api.autoLayout`，随后执行语义、源到目标关系、注释、硬缺陷、保存重开和指标校验。它不会替换默认 SimuNanju 自动布局，也不会自动调用 MoRe。
+
+R2023b seed-7 同输入六模型后端矩阵已通过。
+
+| 模型 | 交叉 | 折弯 | 过近线长 | 总线长 | 面积 |
+|---|---:|---:|---:|---:|---:|
+| `fuelsys` | 3 | 31 | 0 | 7006 | 723240 |
+| `f14` | 5 | 18 | 0 | 4542 | 438720 |
+| `sf_car` | 7 | 18 | 0 | 4171 | 264888 |
+| `sf_climate_control` | 12 | 26 | 0 | 6665 | 496400 |
+| `vdp` | 0 | 9 | 0 | 2908 | 164052 |
+| `radar_eml` | 0 | 2 | 0 | 895 | 151200 |
+
+MoRe 可能重新分割 Simulink line tree。无法精确映射到原线树时，结果只作为已验证预览，不强行写回旧线树。
 
 ## 许可
 

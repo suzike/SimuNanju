@@ -1,3 +1,21 @@
+## [1.10.0] - 2026-12-23
+
+### Added — 显式 MoRe 高质量后端
+- 新增 `simunanju.previewMoreLayout`，在已授权的 MES MoRe 5.13 / R2023b 环境中于私有副本运行官方 `mes.more.api.autoLayout`。
+- 后端执行语义、源到目标关系、注释、硬缺陷、保存重开和指标复核。MoRe 重新分割 line tree 时保留源到目标闭包，无法安全映射的结果只提供预览，不强行写回。
+- R2023b seed-7 六模型矩阵全部通过，输出指标与 MoRe Auto Layout 对齐。详见 README 的显式 MoRe 后端章节和 `artifacts/more-backend-r2023b/more_backend_matrix.json`。
+
+### Added — 质量契约
+- 新增 `lineConflictReport`，报告不同 signal tree 的交叉、共线重叠和近距离平行段。
+- 新增 `measurementGate`，将渲染文字未测量、反馈环超预算和未知指标显式标记为 `UNVERIFIED`。
+- `layoutMetrics` 增加测量状态和未测量原因字段。
+
+### Tests
+- R2023b 真实新增专项通过，包含线冲突、未测量门、MoRe 后端、扇出、通道、联合端点、端点修复和综合布局。
+- `CompleteLayoutTest` 21/21 通过。
+
+### Known boundary
+- SimuNanju 自有默认布局算法在交叉、折弯、线长和面积上仍未全面超过 MoRe。MoRe 级结果通过显式授权后端获得，默认算法仍继续优化。
 # Changelog
 
 All notable changes to SimuNanju are documented in this file.
