@@ -131,7 +131,7 @@ v = NaN; if isstruct(m) && isfield(m,name) && isnumeric(m.(name)) && isscalar(m.
 end
 
 function v = simunanjuVersion()
-v = '1.10.0';
+v = '1.11.0';
 end
 
 function out = ternary(c,a,b)

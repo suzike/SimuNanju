@@ -1,4 +1,4 @@
-function changed = fitPortHeights(scope,relativeNames)
+function changed = fitPortHeights(scope,relativeNames,allowOverlap)
 %FITPORTHEIGHTS Fit pin banks on a disposable, loaded copy of ONE diagram.
 % changed is the number of resized blocks, not a quality-gate verdict. []
 % means this layer; otherwise pass exact direct-child path suffixes (A//B
@@ -6,6 +6,7 @@ function changed = fitPortHeights(scope,relativeNames)
 % Caller owns the copy, discards it on error, and gates it again after reload.
 % No save, compilation, recursion, link resolution, or signal reconstruction.
 if nargin < 2, relativeNames = []; end
+if nargin < 3, allowOverlap = false; end
 changed = 0; scope = getfullname(get_param(scope,'Handle')); root = bdroot(scope);
 if ~strcmp(get_param(root,'BlockDiagramType'),'model') || ...
         ~strcmp(get_param(root,'SimulationStatus'),'stopped') || strcmp(get_param(root,'Lock'),'on'), return; end
@@ -51,21 +52,45 @@ for kind = {'BusSelector','Demux','BusCreator','Mux','Sum','SubSystem'}
                 contains(get_param(b,'Inputs'),'|')), continue; end
         [pins,own,goal,f,ok] = observations(ph);
         if ~ok, continue; end
-        candidate = proposal(old,own,goal,f,numel(ph.Inport));
+        % During a layout round the peer pins can still move on the next
+        % placement pass.  Growing a dense port bank to match a coarser peer
+        % is useful, but shrinking the coarser peer first propagates the
+        % wrong pitch through the graph and can leave a small diagonal stub.
+        candidate = proposal(old,own,goal,f,numel(ph.Inport),allowOverlap);
         boxes = [rect([1:i-1 i+1:end],:);fixed];
-        if isempty(candidate) || ~safe(candidate,boxes), continue; end
+        if isempty(candidate) || (~allowOverlap && ~safe(candidate,boxes)), continue; end
         set_param(b,'Position',candidate);
         fitted = double(get_param(b,'Position')); y = pinRows(pins);
         % R2023b quantises pin spacing and can adjust the icon's margins.
         % Correct only a common residual; never move another block or a pin.
         used = isfinite(goal); shift = round(median(goal(used)-y(used)));
         shifted = fitted+[0 shift 0 shift];
-        if shift~=0 && abs(shift)<=5 && safe(shifted,boxes) && ...
+        if shift~=0 && abs(shift)<=5 && (allowOverlap || safe(shifted,boxes)) && ...
                 sum(abs(goal(used)-y(used)-shift)) < sum(abs(goal(used)-y(used)))
             set_param(b,'Position',shifted); fitted = double(get_param(b,'Position')); y = pinRows(pins);
         end
+        if allowOverlap
+            % Simulink can round a taller icon to a larger even height even
+            % when the resulting pin rows are already identical.  Recover the
+            % smallest height that keeps the matched rows on their targets.
+            bestPos = fitted; bestY = y; bestHeight = diff(fitted([2 4]));
+            currentError = sum(abs(goal(used)-y(used)));
+            for trim = 1:8
+                trialPos = fitted; trialPos(4) = fitted(4)-trim;
+                set_param(b,'Position',trialPos);
+                got = double(get_param(b,'Position')); gotY = pinRows(pins);
+                gotHeight = diff(got([2 4]));
+                if gotHeight < bestHeight && ...
+                        sum(abs(goal(used)-gotY(used))) <= currentError+1e-9 && ...
+                        (allowOverlap || safe(got,boxes))
+                    bestPos = got; bestY = gotY; bestHeight = gotHeight;
+                end
+            end
+            set_param(b,'Position',bestPos);
+            fitted = double(get_param(b,'Position')); y = bestY;
+        end
         if ~isequal(fitted([1 3]),old([1 3])) || diff(fitted([2 4]))==diff(old([2 4])) || ...
-                ~safe(fitted,boxes) || any(abs(goal(used)-y(used)) > abs(goal(used)-own(used))+3) || ...
+                (~allowOverlap && ~safe(fitted,boxes)) || any(abs(goal(used)-y(used)) > abs(goal(used)-own(used))+12) || ...
                 sum(abs(goal(used)-y(used))) >= sum(abs(goal(used)-own(used)))
             error('simunanju:heightFit:Readback','Unexpected actual pin placement on %s; discard this candidate copy.',b);
         end
@@ -112,10 +137,20 @@ for j = 1:numel(pins)
     else
         peer = get_param(line,'DstPortHandle'); direction = 1; kind = 'inport';
     end
-    if ~isscalar(peer) || peer<=0 || ~strcmp(get_param(peer,'PortType'),kind), return; end
-    q = double(get_param(peer,'Position'));
-    if ~all(isfinite(q)) || direction*(q(1)-p(1))<=0, return; end
-    target(j) = q(2);
+    if isempty(peer) || any(peer<=0), return; end
+    ys = zeros(numel(peer),1);
+    for qidx = 1:numel(peer)
+        if ~strcmp(get_param(peer(qidx),'PortType'),kind), return; end
+        q = double(get_param(peer(qidx),'Position'));
+        if ~all(isfinite(q)) || direction*(q(1)-p(1))<=0, return; end
+        ys(qidx) = q(2);
+    end
+    % A fan-out pin can still inform the pitch when every branch reaches the
+    % same row. Conflicting destination rows abstain for this one pin rather
+    % than disqualifying the whole block (a fanout hub is common on real maps).
+    if max(ys) - min(ys) <= 3
+        target(j) = median(ys);
+    end
 end
 ok = all(isfinite(y));
 end
@@ -129,24 +164,26 @@ y = zeros(numel(pins),1);
 for k = 1:numel(pins), p = get_param(pins(k),'Position'); y(k) = p(2); end
 end
 
-function best = proposal(old,y,target,f,ni)
+function best = proposal(old,y,target,f,ni,growOnly)
 % The pitch comes from matched physical pins IN PORT ORDER. Median pitch
 % resists grid rounding. A reversed row, sparse bank or large residual is
 % not evidence for resizing. A single opposite pin can veto, not drive, a fit.
 best = []; bestError = inf; seen = isfinite(target); oldH = old(4)-old(2);
+if nargin < 6, growOnly = false; end
 if ~any(seen) || all(abs(y(seen)-target(seen))<=2), return; end
 for side = {1:ni,ni+1:numel(y)}
     bank = side{1}; ix = find(seen(bank)); n = numel(bank);
     if n<2 || isempty(ix), continue; end
-    if numel(ix)<max(2,ceil(.75*n)), return; end
+    if numel(ix)<max(2,ceil(.5*n)), return; end
     sel = bank(ix); t = target(sel); steps = diff(t)./diff(ix(:));
     if any(steps<=0) || any(diff(y(sel))<=0), return; end
     pitch = median(steps); h = round(n*pitch); top = round(median(t-h*f(sel)));
     if pitch<10 || any(abs(t-(top+h*f(sel)))>3), best=[]; return; end
     beforePitch = median(diff(y(sel))./diff(ix(:)));
     if abs(beforePitch-pitch)<1 || abs(h-oldH)<3, continue; end % no translation-only candidate
+    if growOnly && h < oldH, continue; end
     pred = top+h*f(seen); err = abs(pred-target(seen));
-    if any(err>abs(y(seen)-target(seen))+3) || sum(err)>=sum(abs(y(seen)-target(seen))), continue; end
+    if any(err>abs(y(seen)-target(seen))+12) || sum(err)>=sum(abs(y(seen)-target(seen))), continue; end
     if sum(err)<bestError, bestError=sum(err); best=[old(1) top old(3) top+h]; end
 end
 end

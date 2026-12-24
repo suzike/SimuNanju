@@ -1,16 +1,16 @@
 function policy=previewPolicy(scope,opt)
 % Construct a reproducible scope/strategy contract before touching any copy.
 fullAuto=["channel-lanes","channel-keep-fit","channel-routed","channel-fit","channel-branches", ...
-    "align-ports","port-layers","port-layers-pitch","port-layers-balanced","anchored-columns","components","lane-refine","route-only","direct-paths","best-local","fan-trunks"];
+    "align-ports","port-layers","classic-chain","port-layers-pitch","port-layers-balanced","port-layers-balanced-split","branch-delayed","feedback-fold","cycle-aware","anchored-columns","components","lane-refine","route-only","direct-paths","best-local","fan-trunks"];
 % Small scopes finish in a fraction of the candidate loads; all winners seen on
 % real small models are in this subset.
-smallAuto=["align-ports","port-layers","port-layers-pitch","port-layers-balanced","anchored-columns","components","lane-refine","route-only","best-local","fan-trunks"];
+smallAuto=["align-ports","port-layers","classic-chain","port-layers-pitch","port-layers-balanced","port-layers-balanced-split","branch-delayed","feedback-fold","cycle-aware","anchored-columns","components","lane-refine","route-only","best-local","fan-trunks","compact-outer"];
 regionAuto=["selection-auto","selection-route","selection-refine"];
-fullRefine=["align-ports","refine-routing","refine-align","refine-overlaps","fan-trunks"];
+fullRefine=["align-ports","refine-routing","refine-align","refine-overlaps","fan-trunks","fan-trees","beam-route","compact-outer","spread-parallels"];
 regionRefine=["selection-route","refine-align","selection-refine"];
 allowed=unique([fullAuto,regionAuto,fullRefine,regionRefine,"selection-align","height-fit", ...
     "refine-height-fit","style-only","deconflict","separate-x","separate-y","collector-fit", ...
-    "local-repair","fit-and-repair","paths-and-repair","axis-flow","port-layers-pitch","align-ports","components","sift","sift-ports","port-chains","terminal-polish","port-chains-by-signal","feedback-lanes","tight-rows","fan-two-sided","virtual-flow","quiet-channels","joint-terminals","pin-repair"]);
+    "local-repair","fit-and-repair","paths-and-repair","axis-flow","beam-route","port-layers-pitch","align-ports","components","sift","sift-ports","port-chains","terminal-polish","port-chains-by-signal","feedback-lanes","tight-rows","fan-two-sided","fan-trees","virtual-flow","quiet-channels","joint-terminals","pin-repair","column-grid","mirror-feedback","preserve-orientation","branch-delayed","feedback-fold","cycle-aware","spread-parallels","port-layers-balanced-joint"]);
 explicit=reshape(string(opt.Strategies),1,[]);
 if ~all(ismember(explicit,allowed)),error('simunanju:preview:Strategy','存在未知的候选布局。');end
 if any(explicit=="port-chains-by-signal") && numel(explicit)~=1
@@ -48,6 +48,7 @@ if isempty(explicit)
             modes=regionRefine;
         else
             modes=fullRefine;
+            if numel(t.names)>40, modes=modes(modes~="compact-outer"); end
             if numel(t.names)<=200, modes=[modes,"fan-two-sided","quiet-channels"]; end
         end
         if height, modes=["refine-height-fit",modes];end
@@ -63,10 +64,11 @@ else
         % writer just because selection contains a single block or no-port items.
         for k=1:numel(modes)
             v=modes(k);
-            if ismember(v,["route-only","refine-routing","direct-paths"]), modes(k)="selection-route";
+            if ismember(v,["route-only","refine-routing","direct-paths","spread-parallels"]), modes(k)="selection-route";
             elseif ismember(v,["refine-overlaps","local-repair","best-local","deconflict","separate-x","separate-y"]),modes(k)="selection-refine";
             elseif ismember(v,["anchored-columns","lane-refine","align-ports"]),modes(k)="selection-align";
             elseif ismember(v,["collector-fit","fit-and-repair","paths-and-repair"]),modes(k)="height-fit";
+            elseif v=="compact-outer",modes(k)="selection-refine";
             elseif ~ismember(v,["axis-flow","sift","sift-ports","port-chains","port-chains-by-signal","feedback-lanes"]) && ismember(v,fullAuto),modes(k)="selection-auto";
             end
         end

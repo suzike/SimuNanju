@@ -33,7 +33,7 @@ elseif mode=="pin-repair"
     end
 elseif ismember(mode,["refine-align","selection-align"])
     if any(dx)||any(resized)||any(abs(dy)>opts.RefineMaxShift)||any(dy(ports)),why='微调超过位移上限或改变固定轴/端口';return;end
-elseif ismember(mode,["refine-routing","style-only","selection-route","fan-trunks","feedback-lanes","fan-two-sided","quiet-channels"])
+elseif ismember(mode,["refine-routing","style-only","selection-route","fan-trunks","fan-trees","beam-route","feedback-lanes","fan-two-sided","quiet-channels","compact-outer","spread-parallels"])
     if ~isequal(a,b),why='仅走线或样式候选移动了块';return;end
 elseif mode=="refine-overlaps" || (strcmp(policy.mode,'refine') && mode=="selection-refine")
     if ~simunanju.layout.retainsPlacement(a,b,find(ports)),why='精修超出固定块、尺寸或 50 像素约束';return;end

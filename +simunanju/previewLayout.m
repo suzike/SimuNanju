@@ -96,6 +96,12 @@ for round=1:opts.MaxSweeps
     end
     if ~pass.accepted, verified=~isempty(policy.names);break;end
     if round==1, startStyleChanged=pass.styleChanged; end
+    if round==1 && pass.pinRepairLocalized
+        % The displaced-tag contract is local: keep the other blocks fixed
+        % during the stability confirmation instead of rerunning a broader
+        % portfolio on the already repaired layer.
+        args.Strategies="pin-repair";
+    end
     routingOnly=routingOnly && pass.routingOnly;
     strategy=pass.strategy; r.trials=pass.trials;
     last=pass.file;

@@ -81,7 +81,13 @@ else
     end
     for k = reshape(find(requested),1,[])
         other = [actual([1:k-1 k+1:end],:);v.rect(~v.selected,:);v.noteRect];
-        if any(overlaps(actual(k,:),other)), error('simunanju:selection:Collision','Placed block collides after pin snapping.'); end
+        hitOther = overlaps(actual(k,:),other);
+        if any(hitOther)
+            error('simunanju:selection:Collision', ...
+                'Placed block %s collides after pin snapping in selection(%d): %s hits %s.', ...
+                char(v.names(ids(k))), numel(ids), mat2str(actual(k,:)), ...
+                mat2str(other(hitOther,:)));
+        end
     end
 end
 detail.movedBlocks = names(any(old~=actual,2));
@@ -146,20 +152,27 @@ for c = reshape(unique(component),1,[])
     edges = e(local(e(:,1))>0,:); edges(:,1:2) = reshape(local(edges(:,1:2)),[],2);
     xy = simunanju.layout.layeredLayout(numel(nodes),wh(nodes,:),edges,'HGap',hGap,'VGap',vGap, ...
         'NIn',g.ni(nodes),'NOut',g.no(nodes),'InOffset',g.iy(nodes),'OutOffset',g.oy(nodes), ...
-        'OrderIterations',option(opts,'OrderIterations',8));
-    xy = round(xy); anchor = round(median(old(nodes,1:2)-xy,1));
+        'OrderIterations',option(opts,'OrderIterations',8), ...
+        'Stagger',false,'RowOrderSearch',false);
+    xy = round(xy);
+    anchor = round(median(old(nodes,1:2)-xy,1));
     % Test translations close to the component's own anchor. Obstacles can
     % only reject a guess, never attract the component towards an outside pin.
     shifts = unique([anchor;min(old(nodes,1:2),[],1)-min(xy,[],1); ...
         anchor+[0 -16;0 16;-16 0;16 0;0 -32;0 32;-32 0;32 0]],'rows','stable');
     other = [p(local==0,:);fixed]; best = inf;
+    % R2023b may snap a moved block by up to two pixels on the connected-pin
+    % grid after set_param. Keep a four-pixel reserve against fixed blocks,
+    % earlier components and annotations so the snap cannot create a collision.
+    snapClearance = 4;
     for j = 1:size(shifts,1)
         tl = xy+shifts(j,:); test = [tl,tl+wh(nodes,:)];
         dist = sum(abs(tl-old(nodes,1:2)),'all');
         if dist>=best || any(abs(test)>32760,'all'), continue; end
         free = true;
         for k = 1:numel(nodes)
-            if any(overlaps(test(k,:),other)), free = false; break; end
+            padded = test(k,:) + [-snapClearance -snapClearance snapClearance snapClearance];
+            if any(overlaps(padded,other)), free = false; break; end
         end
         if free, p(nodes,:) = test; best = dist; end
     end

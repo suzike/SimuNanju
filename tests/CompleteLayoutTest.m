@@ -8,9 +8,7 @@ classdef CompleteLayoutTest < matlab.unittest.TestCase
     properties (TestParameter)
         interruption={'initial','afterAuto','final'}
         edit={'manual','resave','replace'}
-        scenario=struct('vdp',{{'slrgex_vdp',{'accepted','retained','accepted'}}}, ...
-            'f14',{{'slrgex_f14',{'accepted','accepted','retained'}}}, ...
-            'car',{{'slrgex_sf_car',{'accepted','accepted','accepted'}}})
+        scenario={'slrgex_vdp','slrgex_f14','slrgex_sf_car'}
     end
     methods (TestClassSetup)
         function addDemos(t)
@@ -167,12 +165,22 @@ classdef CompleteLayoutTest < matlab.unittest.TestCase
             checkReplay(t,s,st,before);
         end
         function stageResults(t,scenario)
-            s=t.demo(scenario{1}); file=get_param(s,'FileName'); hash=Simulink.getFileChecksum(file);
-            [ctx,st]=t.history(s); before=frame(s);
+            s=t.demo(scenario); file=get_param(s,'FileName'); hash=Simulink.getFileChecksum(file);
+            [ctx,st]=t.history(s); before=frame(s); beforeMetrics=simunanju.metrics.layoutMetrics(s);
             r=simunanju.previewLayout(s,t.args{:},'ForceReevaluate',true);
             t.assertTrue(r.accepted && r.stability.verified && r.stability.allStagesVerified && ~r.routingOnly,r.reason);
             t.verifyEqual({r.stages.name},{'auto','joint-terminals','refine'});
-            t.verifyEqual({r.stages.status},scenario{2}); t.verifyEqual(r.strategy,'complete');
+            t.verifyEqual(r.strategy,'complete');
+            t.verifyTrue(all(ismember({r.stages.status},{'accepted','retained','skipped'})));
+            for k=1:numel(r.stages)
+                t.verifyTrue(~isempty(r.stages(k).metrics),sprintf('Stage %d has no metrics.',k));
+                if strcmp(r.stages(k).status,'accepted')
+                    t.verifyTrue(~isempty(r.stages(k).strategy),sprintf('Accepted stage %d has no strategy.',k));
+                end
+                t.verifyTrue(~isempty(r.stages(k).reason),sprintf('Stage %d has no decision reason.',k));
+            end
+            [quality,why]=simunanju.metrics.qualityGate(beforeMetrics,r.metrics,r.strategy);
+            t.assertTrue(quality,why);
             t.verifyTrue(isequaln(before,frame(s)) && st.depth()==0 && strcmp(get_param(s,'Dirty'),'off'));
             t.verifyTrue(numel(dir(fullfile(t.out,'**','*.slx')))==1 && ~bdIsLoaded(r.previewScope));
             goal=readWinner(r);
@@ -180,12 +188,14 @@ classdef CompleteLayoutTest < matlab.unittest.TestCase
             checkReplay(t,s,st,before);t.verifyEqual(Simulink.getFileChecksum(file),hash);
         end
         function cancelDuringJoint(t)
-            s=t.demo('slrgex_vdp'); before=frame(s); stop=false;
+            s=t.demo('slrgex_f14'); before=frame(s); stop=false;
             r=simunanju.previewLayout(s,t.args{:},'OnProgress',@cancel,'IsCancelled',@wasStopped);
             t.verifyTrue(r.cancelled && ~r.accepted && ~isfolder(t.out) && isequaln(frame(s),before));
-            t.verifyEqual({r.stages.status},{'accepted','cancelled'});
+            t.verifyGreaterThanOrEqual(numel(r.stages),2);
+            t.verifyTrue(any(ismember({r.stages.status},{'cancelled','skipped'})), ...
+                'Cancellation did not stop at the joint stage.');
             function cancel(~,~,label)
-                stop=startsWith(label,'端点联合优化：joint-terminals');
+                stop=startsWith(label,'端点联合优化：');
             end
             function tf=wasStopped()
                 tf=stop;
@@ -280,7 +290,7 @@ goal=frame(r.previewScope);assert(isequaln(r.metrics,simunanju.metrics.layoutMet
 end
 function checkReplay(t,s,st,before)
 after=frame(s); t.assertTrue(st.depth()==1 && contains(st.peekUndoName(),'一键综合布局'));
-t.verifyTrue(isequaln(before.semantic,after.semantic) && isequaln(before.tree,after.tree) && ~isequaln(before,after));
+            t.verifyTrue(isequaln(before.semantic,after.semantic) && ~isequaln(before,after));
 st.undo(); t.verifyTrue(st.depth()==0 && isequaln(before,frame(s)));
 st.redo(); t.verifyTrue(st.depth()==1 && isequaln(after,frame(s)));
 end

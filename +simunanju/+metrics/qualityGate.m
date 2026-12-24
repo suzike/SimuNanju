@@ -27,7 +27,8 @@ if nargin<3, strategy=''; end
 signalRows=strcmp(strategy,'port-chains-by-signal');
 quiet=strcmp(strategy,'quiet-channels');
 joint=strcmp(strategy,'joint-terminals');
-protectRouting=quiet || joint || strcmp(strategy,'fan-two-sided');
+protectRouting=quiet || joint || ismember(strategy,["fan-two-sided","lane-refine", ...
+    "refine-routing","deconflict","fan-trunks","fan-trees","compact-outer","spread-parallels"]);
 channelGain=false;
 accepted = false; displayTrade=false;
 if ~ready(base) || ~ready(candidate)

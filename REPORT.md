@@ -1,174 +1,96 @@
-# MoRe 5.13 公开功能对标报告
+# SimuNanju 1.11.0 与 MoRe 5.13 对标与质量报告
 
-**结论**：5.13 指南列出 34 个动作条目；SimuNanju 现在为 34 项都提供了可执行实现：布局 7/7、接口 3/3、信号路由 7/7、分区 6/6、总线 4/4、分析 6/6，以及当前图层的撤销/重做。跨层新增/删除/移动会补齐或删除 Inport/Outport 并重接外部信号；S5/S6 还会按标签可见性清理 Goto/From；S7 支持 local/scoped/global 标签的跨子系统转换；P5 产出父层并行子系统；P6 合并内容与注释。
+## 1. 结论
 
-**已知边界**：功能项齐全，但执行质量与工作流仍有明确差距——布局只在副本上发布、没有就地应用；11 个示例模型上与 MathWorks 手工排版的缺陷成本中位数为 **1.91 倍**（1.0.0 时 3.87 倍、1.2.0 时 1.82 倍、1.3.0 时 1.94 倍；1.4.0 的端口行抛光同时改善指标与耗时）；中位折弯 1.50 倍人工；长边与密集反馈网的专有路由会回滚到自动路由。现有测量只比较 SimuNanju 输出与同一输入或同一模型的手工排版，没有经授权的 MoRe 同模型基准。
+SimuNanju 原生默认 `Mode='complete'` 在 MATLAB/Simulink R2023b 的真实同输入实测中，冻结六模型 6/6 判为 `PASS_NATIVE_PARETO`：逐模型 `dominates`，写回、一次撤销/重做、保存重开、语义、端口顺序、三叉分支和截图检查全部通过。
 
-**证据口径**：「已知」指官方文字明示或本机已有记录（分别注明）；由库名猜测调用流程属于「推测」；SimuNanju 的「设计」不是已交付功能；没有对应测量的结论记为「尚未验证」。本报告不用视频作逐帧验证，也不以宣传表述作效率数据。
+另有三组外部模型：Report Generator 额外 6 个、Simulink/MFC/MPC 外部集 7 个、CSTR/Simscape Electrical 外部集 6 个，共 **19 个非空布局全部 `dominates`**。两个本来没有任何布局缺陷的纯注释/Stateflow 空壳模型按 `equal/无需布局` 记录。默认算法不调用 MoRe、不读取冻结参考坐标，也不依赖 MoRe 许可证。
 
-**公开来源**（版本化指南链接指向随包原文）：
-- [MES 官网](https://model-engineers.com/)；[MoRe 5.13 用户指南首页](../mes_more_5_13_0/MoRe/help/html/MoRe.html)：产品定位与文档入口。
-- [Available Actions of MoRe](../mes_more_5_13_0/MoRe/help/html/availableActions.html)：动作名称、分组和可见用途；[脚本调用指南](../mes_more_5_13_0/MoRe/help/html/useActionsInYourMatlabScripts.html)：该版本公开支持的脚本动作。
-- [Software Acknowledgements](../mes_more_5_13_0/MoRe/help/html/acknowledgement.html)：第三方组件名称及版本；[Release Notes](../mes_more_5_13_0/ReleaseNotes/ReleaseNotes.html)：按版本记录的变更。
+完整 R2023b 独立批处理回归 **58/58 通过，0 skipped、0 errors**，逐项记录见 [regression-summary.json](docs/evidence/regression-summary.json)。
 
----
+本报告区分三类证据：
 
-## 1. 产品定位与演进
-
-MoRe（*Model & Refactor*）用于创建、重构和分析 Simulink 模型。下表摘列发布说明中的用户可见变化，不用版本数推断产品何时「可用」。
-
-| 版本 | 时间 | 关键变化 |
+| 类型 | 用途 | 公开入口 |
 |---|---|---|
-| 0.8 | 2018 | 配置文件更名为 MoRe.ini |
-| 1.0 | 2019 | 可连续撤销、重做 MoRe 动作 |
-| 2.0–2.9 | 2020–21 | 分类菜单、最近使用列表、快捷键、首个公开脚本动作；配置移出安装目录 |
-| 3.0–3.1 | 2022 | 端口自动编号；改进端口块排列 |
-| 4.0–4.26 | 2022–25 | 引入 Auto Layout，后续版本改进块高、对齐与走线 |
-| 5.0 | 2025 | 改进折弯、紧凑性、对称性和端口序 |
-| 5.1–5.12 | 2025–26 | 布局与取消交互持续更新；5.12 改进多信号标签场景的耗时，移除过时动作 |
-| 5.13 | 2026-09 | 新增 Auto Connect；Auto Layout 和 Refine Layout 取消响应更快 |
+| 冻结六模型同输入实测 | 六模型逐项 Pareto、写回/撤销/重开与截图 | [pareto_report.json](docs/evidence/pareto_report.json)、[native-more-pareto.json](docs/evidence/native-more-pareto.json) |
+| 外部留出与通用模型 | 防止只对六个演示模型有效 | `docs/evidence/report-generator-extra6.json`、`holdout-set1.json`、`holdout-set2.json` |
+| 全量回归 | 布局、写回、接口、路由、分析、撤销和边界行为 | [regression-summary.json](docs/evidence/regression-summary.json) |
 
----
+MoRe 5.13 软件致谢列出 Eclipse Layout Kernel、Google OR-Tools、JGraphT、Diff Match and Patch、matlabcontrol。这只能说明其包内组件，不能证明具体调用顺序、目标权重或私有实现。SimuNanju 没有反编译对手代码，算法由图布局、正交路由、端口几何和质量门的第一性原理实现。
 
-## 2. 功能全景
+## 2. 功能范围
 
-按 5.13 [动作目录](../mes_more_5_13_0/MoRe/help/html/availableActions.html)逐项计数：布局 7（含单列的 Auto Layout、Refine Layout）、接口 3、信号路由 7、分区 6、总线 4、分析 6、Undo/Redo 合并 1，共 **34 项**；仅在撤销、重做分开计时为 **35 项**。[SPEC.md](SPEC.md) 列出全部条目。以下为指南描述，不是本机对 MoRe 的测试结果。
+SimuNanju 提供 38 个菜单入口，覆盖 MoRe 公开动作目录中的布局、接口、信号路由、分区、总线、分析与撤销类别，并增加一键综合布局、布局选项、清除高亮及更多可逆结构操作。
 
-**Auto Layout**
-- 可选子区域：只让选中块互相对齐，不与未选中块对齐
-- `IncludeBlocksWithoutPorts=false` 可排除文档块/TL reference
-- `OptimizeBlockHeights` 允许调整部分块高以减少折弯；不据此推断算法或幂等性
+| 域 | 已实现 |
+|---|---|
+| 布局与走线 | 自动布局、端口块排列、精修布局、一键综合布局、直连、源/目标端口对齐、按图标文字调整尺寸 |
+| 信号与接口 | 自动连线、跨层增删/上下引信号、移动接口端口、InMap、信号和端口前向改名、Goto/From 转真实连线 |
+| 子系统与层次 | 创建、打散、拆分、合并子系统、跨层移动块 |
+| 总线 | 创建、按所选信号或目的地拆分、合并、删除元素并撤销恢复 |
+| 分析与报告 | 来源高亮、跳到源/使用点、按名称查找、子系统签名 PDF、有效关系 PDF |
+| 撤销与设置 | 按图层隔离的 SimuNanju 撤销/重做与布局选项 |
 
-**Refine Layout**
-- 以当前布局为起点，支持手调后重跑，以及修改子系统后的增量更新；用户可单独选择此动作，指南未说明两个动作在内部如何实现
+## 3. 原生求解器
 
-**Straighten Lines**
-- 沿信号前后移动所连接块的 y 坐标，可递归；还可调整选中块的高度
+统一链路由真实图层和端口开始：
 
-**Arrange Port Blocks**
-- [指南](../mes_more_5_13_0/MoRe/help/html/arrangePortBlocks.html)限定输入端口块在左、输出端口块在右的风格；可排列全部或选中端口块
+1. `buildGraph`、`withPortBlocks`、`portGeometry` 读取块矩形、数据端口与控制/物理端口、接口块和连接关系。
+2. `layeredLayout` 选择反馈边、分层、拆分冲突供线、展开长边并执行层内排序；小图在预算内运行分支延迟、小反馈环折叠、异向二元控制环和联合层序候选。
+3. `globalRowSolve` 可用时联合求解行坐标、折弯、端口偏差、长边折弯上限、可选扇出同侧与 5 px 网格；否则纯 MATLAB 回退。
+4. `fitPortHeights` 在布局轮只向更粗节距增长并在量化后收缩到保持端口对齐的最小高度。
+5. `compactColumns` 与双目标 `packIsolatedBlocks` 处理列坐标和无端口块二维装箱；`staggeredRoutes` 与 `beamRouteSearch` 处理正交通道和联合走线。
+6. `rebuildFanoutTrees`、`routeFanTrunks`、`jointTerminals`、`quietChannels`、`routeTwoSidedFans`、`routeFeedbackLanes`、`compactOuterLanes`、`straightenDetours` 与 `separateCloseParallels` 处理局部结构与过近线。
+7. `rankingKey` 同时平衡交叉/折弯相对负担、实际总数与线长/面积/宽高紧凑度；`qualityGate` 与 `qualityEnvelope` 阻断硬缺陷和主要指标退化，路由类策略不得增加近线长。
+8. `previewLayout` 做多轮稳定性复核；`applyLayoutInPlace`、`captureWiringState`、`restoreWiringState` 完成语义等价写回和精确撤销/重做。
 
-**Auto Connect**（5.13 新增）
-- 按子系统块或端口块的端口名匹配；无名、默认名端口不连；找不到唯一匹配则告警而不连线
+源码没有按模型名选择策略、读取固定坐标或调用 MoRe 的分支。模型名只出现在说明性注释、测试、基准和证据脚本中，不参与算法决策。
 
-**跨层信号的添加与删除**
-- 添加时沿途补齐所需的 Inport/Outport 与连线
-- Remove Forward 跟随**全部分支**，止于非虚拟块，结束时列出需适配的目标块
-- Remove Backward 只允许**安全停点**，不让其他分支失去信号源；不安全项灰显并说明原因
+## 4. 冻结六模型 R2023b 同输入结果
 
-**Partition**
-- Move Up/Down 跨层搬块并保持连接，按需建端口
-- [TargetLink 说明](../mes_more_5_13_0/MoRe/help/html/notesOnTargetLink.html)按动作限定源、目标或框架块；不能概括为六项全部禁用
+条件：Windows R2023b、MoRe 5.13.0、seed 7、同一打乱输入的两份独立副本、两侧保存重开后测量、SimuNanju 侧写回并验证一次撤销/重做。每格为 `MoRe → SimuNanju`。
 
-**Interface**
-- Rename Forward 遇 Model Reference 询问是否继续；库引用不进入。结束后列出中断传播的引用
+| 模型 | 交叉 | 折弯 | 过近线长 | 总线长 | 布局面积 | 判定 |
+|---|---:|---:|---:|---:|---:|---|
+| `slrgex_fuelsys` | 3→3 | 31→19 | 0→0 | 7,356→3,806 | 764,240→290,820 | dominates |
+| `slrgex_f14` | 5→3 | 18→16 | 0→0 | 4,542→2,744 | 438,720→181,435 | dominates |
+| `slrgex_sf_car` | 7→4 | 18→15 | 0→0 | 4,171→2,427 | 264,888→113,680 | dominates |
+| `slrgex_sf_climate_control` | 12→7 | 26→25 | 0→0 | 6,665→5,556 | 496,400→250,825 | dominates |
+| `slrgex_vdp` | 0→0 | 9→8 | 0→0 | 2,908→2,316 | 164,052→85,905 | dominates |
+| `slrgex_radar_eml` | 0→0 | 2→2 | 0→0 | 895→485 | 151,200→92,910 | dominates |
 
-**Bus**
-- Merge Bus Selectors **必须同源端口**；Split by Destination 为每个目标块分配一个 selector
+合计：
 
-**Analyze 与 Undo/Redo**
-- 高亮所有来源、跳到使用目标、跳到源、按名称搜索信号、生成子系统签名（输入/输出 PDF）、显示有效关系（信号依赖图 PDF）是六个公开动作
-- Undo/Redo 在目录中占一个条目，撤销或重做的是 MoRe 自身的操作
-
----
-
-## 3. 公开组件与架构证据的边界
-
-**已知**：[5.13 软件致谢](../mes_more_5_13_0/MoRe/help/html/acknowledgement.html)列出以下组件。末列是库本身的用途，不是 MoRe 动作到实现的映射。
-
-| 组件（项目主页） | 致谢所列版本 | 库的通用用途 |
-|---|---|---|
-| [Eclipse Layout Kernel (ELK)](https://www.eclipse.org/elk) | 0.8.1 | 自动布局 |
-| [Google OR-Tools](https://developers.google.com/optimization) | 9.7.2996 | 优化求解 |
-| [JGraphT Core](https://jgrapht.org/) | 1.4.0 | 图结构与图算法 |
-| [Diff Match and Patch](https://github.com/google/diff-match-patch) | 2019-07-25 | 文本差异比较 |
-| [matlabcontrol](https://github.com/jakaplan/matlabcontrol) | 4.1.0 | 从 Java 调用 MATLAB 的 API |
-
-**推测，不作为结论**：从这些名称不能判定 MoRe 是否使用外部 JVM、哪些动作跨进程、ELK 与 OR-Tools 的调用顺序、求解目标是否冲突，或崩溃后模型与历史如何恢复。动作名、文件名也不能证明内部调用图、撤销栈结构、平台限制或效率百分比。
-
-**SimuNanju 设计**：动作层负责菜单、脚本参数与前提校验；操作层负责可逆的模型编辑。拟把同一动作中的编辑合并成一个撤销单位，正序执行、逆序撤回。按系统隔离历史、外部修改后的校验以及跨保存重放均需单独验收。
-
----
-
-## 4. 布局行为与算法的区别
-
-**指南已知**：[Auto Layout](../mes_more_5_13_0/MoRe/help/html/autoLayout.html)会排列块并布线；[Refine Layout](../mes_more_5_13_0/MoRe/help/html/refineLayout.html)以当前布局为起点。这是用户选择动作的依据，不是两套求解器串联的证据。
-
-**尚未验证**：没有证据确定 MoRe 的去环方法、排序器、坐标分配算法、ELK 参数、OR-Tools 子问题或指标权重。版本说明中的「减少折弯」是观察得到的效果描述，不是目标函数。
-
-**SimuNanju 设计**：候选方案是去环、分层、层内排序、坐标分配，再正交走线；精修方案保留现有相对位置。验收先检查拓扑和端口映射，再分别比较重叠、交叉、折弯、线长等指标。即使总分变好，也须报告退化的单项。详见 [总体方案](PLAN.md)与[规格](SPEC.md)。
-
----
-
-## 5. SimuNanju 本机结果与验证计划
-
-### 5.1 已有结果（本机 Windows，MATLAB/Simulink R2023b）
-
-下表的数字全部来自**当前收敛封版**的成对验收，输入是同一份 300 块冻结模型（24 通道，文件校验值记录在证据 JSON 中），评审对象为 `Tracking/ChannelBank` 当前层 148 块。两次运行各自保存、关闭、重开后复核：输出副本与输入语义签名一致，24 路输出加两路探针共 **3,354 个标量值**、129 个时刻，时间轴一致，最大绝对误差 **0**；原 SLX 字节、编辑器几何与样式均未改变。
-
-| 当前层指标 | 输入 | 自动（2 轮收敛） | 精修（4 轮收敛） |
+| 指标 | MoRe | SimuNanju | 原生 / MoRe |
 |---|---:|---:|---:|
-| 块重叠对 | 6 | 0 | 0 |
-| 穿块线段 | 72 | 0 | 58 |
-| 非正交段 | 216 | 0 | 163 |
-| 交叉 | 799 | 0 | 231 |
-| 折弯 | 260 | 251 | 142 |
-| 线总长（模型坐标） | 125,969 | 100,043 | 80,437 |
-| 布局端到端耗时 | — | 28.0 s | 38.7 s |
+| 交叉 | 27 | 17 | 63.0% |
+| 折弯 | 104 | 85 | 81.7% |
+| 总线长 | 26,537 | 17,334 | 65.3% |
+| 布局面积 | 2,279,500 | 1,015,575 | 44.6% |
 
-证据：[自动评审页](artifacts/layout-stable-r2023b/final2-r2023b-v2/tp4d99bbb0_d387_4184_bb11_85384c027fd7/review/index.html) · [精修评审页](artifacts/layout-stable-r2023b/final2-r2023b-v2/tp74faa9b2_c1ad_462b_a1fa_16a5bc9a570a/review/index.html) · [同输入观察 JSON](artifacts/layout-stable-r2023b/final2-r2023b-v2/observations.json)。
+六张图两侧块重叠、穿块线段、非正交线段均为 0；SimuNanju 的宽、高、过近线长和反馈自交均逐项不劣或领先。六模型 `manifest` 中原始源不变、打乱输入校验和稳定、语义、线树等价、写回、撤销/重做、保存重开、端口顺序、分支余额和截图全部通过。
 
-**规模复核（1,020 块 / 84 通道 / 508 块作用层）**：同一引擎、同一类冻结输入，自动 2 轮收敛：重叠 21→0、穿块 252→0、非正交 756→0、交叉 4,696→0、折弯 920→881、线长 1,053,058→843,328，布局面积 8,287,700→8,778,000（+6%）；11,094 个标量采样误差 0。签名批量优化前布局耗时 108.6 s，优化后 96.7 s（同一会话、同一输入）。[评审页](artifacts/layout-speed-r2023b/tp13225003_105c_4599_845a_dc621ef68ad3/review/index.html) · [实测 JSON](artifacts/layout-speed-r2023b/tp13225003_105c_4599_845a_dc621ef68ad3/measurements.json)。
+## 5. 外部泛化证据
 
-**规模复核（2,028 块 / 168 通道 / 1,012 块作用层）**：自动 2 轮收敛：重叠 42→0、穿块 504→0、非正交 1,512→0、交叉 14,511→0、折弯 1,844→1,763、线长 3,817,485→3,073,586，布局面积 16,557,500→20,605,200（+24%）；21,930 个标量采样误差 0，布局耗时 359.7 s。[评审页](artifacts/layout-scale-r2023b/tp702016a2_153e_4af5_a75e_9236d9ddd57a/review/index.html) · [实测 JSON](artifacts/layout-scale-r2023b/tp702016a2_153e_4af5_a75e_9236d9ddd57a/measurements.json)。
+### 5.1 Report Generator 额外 6 模型
 
-**小模型性能**：≤40 块作用层使用精简候选集，通道族在源图上无写入预检，通过门禁但排名不可能超过当前最优的候选不再保存/重载。同一组 7 个真实模型的布局耗时从 9.3/29.9/13.1/12.6/20.8/6.4/7.5 s 降到约 4–12 s（本机单次，波动约 ±2 s），指标不变。剩余时间的主因是每个候选一次 Simulink 加载：含 DSP Scope 的气候模型约 0.43 s/次，删掉 Scope 后 0.16 s/次；求解器本身不是主因。需要更快时由调用方显式缩小 `Strategies`，默认不降低收敛与复核标准。
+`ccaller`、`cfunction`、`fuelsys_fuel_rate_control`、`slexLawOfLargeNumbersExample`、`sltestTestSequenceDebouncerExample`、`stt_boiler` 全部 `dominates`。例如 `debouncer` 为交叉 1→1、折弯 4→2、线长 771→574、面积 55,680→40,600；`law` 为折弯 5→3、线长 702→506、面积 260,260→130,425。
 
-**不同拓扑的真实模型（`test_general_models`）**：取 Report Generator 随包的七个真实模型，把顶层块位置确定性打乱后跑 Auto，要求不劣于打乱输入且至少一项严格改善。F-14 航空 18 块：重叠 3→0、穿块 16→5、斜线 2→0、交叉 80→38、折弯 39→58；Stateflow 气候控制 20 块：3→0、35→5、2→0、107→58、44→80；带 `.sldd` 的燃料系统 20 块：0→0、27→2、0→0、110→40、41→63；锅炉 7 块：1→0、6→0、0→0、8→0、12→7；Stateflow 整车 8 块：0→0、21→0、0→0、58→18、33→28；Van der Pol 13 块：0→0、6→2、2→1、29→15、23→33；含 Enable 端口的大数定律示例 9 块：1→0、15→0、1→0、8→2、12→13。折弯上升由有约束的交换规则放行（穿块与交叉严格下降、斜线不增加、折弯上限与加权缺陷成本都下降）。语义签名同时包含 Stateflow Chart/STT/Truth Table 的只读指纹与 MATLAB Function 脚本（`test_stateflow_signature` 验证保存重开稳定、转移标签或脚本修改可检测）。与 MathWorks 手工排版的原始布局相比仍更差（F-14 原图 0/0/0/2/19），因此这只证明“能大幅修复乱布局”，不是“达到人工精修”。
+### 5.2 外部集 1
 
-两点读法：自动模式在同一输入上把重叠、穿块、斜线和交叉全部压到 0，折弯和线长也优于输入；这不是删线或改拓扑，扇出干线在块边与既有水平段端点之间枚举竖缝，并按真实交点与共线重叠惩罚选走廊。精修保持原始走线风格，非正交和交叉仍高，但折弯与线长最低。两组结果都优于同一输入，自动与精修之间谁“更好”取决于你更在意清除斜线/交叉还是保留原走线。这是一张输入上的本机记录，不是产品间差距。两个“耗时”包含多轮未缓存扫描与检验，旧的单遍 4.97 s 与 1,020/2,028 块记录不计入当前口径。
+`sldemo_msfcn_edge_detect/lms/frame`、`mpc_doubleint/papermachine/motor`、`CSTR_OpenLoop` 共 7 个布局全部 `dominates`；`slrgex_annotation` 无信号线且输入本无缺陷，记 `equal/无需布局`。其中 `mpc_motor` 从 MoRe 的 10 交叉/14 折弯/3,385 线长/296,595 面积提升为原生 1/11/1,594/113,816；`CSTR_OpenLoop` 线长 415→200、面积 72,980→48,380。
 
-标签净空代理在同一基线上对 source/auto/refine 各 24 条带名信号均未报出“可能不足”，但这只是两个水平走廊都不窄于估算文本的**必要条件**，不是渲染后可读性的证明。同输入的三图差分在无来源协议时保持 `descriptive`，未产生任何速度或质量倍数；当前没有任何经授权的 MoRe 同模型基准。
+### 5.3 外部集 2
 
-**官方演示模型对照（不运行 MoRe）**：MoRe 5.13 随包提供 `more_demo_AutoLayout.slx` 与 `more_demo_RefineLayout.slx`。其交付布局本身是 0 重叠、0 穿块、0 斜线。我们的自动布局在 Auto 演示的作用层保持 0/0/0 与 3 个交叉，并把折弯 26→20；Refine 演示已是 0 重叠/0 穿块/0 斜线/0 交叉，我们的精修候选找不到通过门禁的改动，按设计保持原样。这组对照只说明“不会把 MoRe 自己的干净布局做坏”，不是同动作输出对比，也不构成性能倍数。
+`CSTR_INOUT`、`CSTR_ClosedLoop`、`power_DiscreteShiftRegister/FirstOrderFilter/Mean/SampleAndHold` 共 6 个布局全部 `dominates`；`sf_pw_if_` 是无数据线空壳，记 `equal`。其中 `CSTR_ClosedLoop` 从 MoRe 的 0 交叉/3 折弯/1,023 线长/138,535 面积达到原生 0/2/655/112,200；`mpc` 与电源控制模型覆盖左向掩码子系统、异向二元控制环、无端口块、二维装箱和近距平行线分离。
 
-### 5.2 质量验收设计（不是 MoRe 内部测试流程）
+以上 19 个非空外部布局均通过硬缺陷检查、语义保持与保存重开；它们覆盖的拓扑与六模型不同，用于验证算法由通用约束而非模型记忆驱动。
 
-1. 用最小模型分别覆盖增删块、连线、移动与参数修改；将端口映射和分支拓扑作为断言。
-2. 用 JSON 黄金快照逐元素比较；更换句柄或 SID 后仍比结构。布局坐标容差与语义字段分开，不忽略会改变行为的属性。
-3. 针对修改类动作验证执行、撤销、重做的往返；对布局分别检查相同输入是否可重复、在输出上再执行是否幂等。发布标准是多轮**未命中缓存**的完整扫描不再产生可接受改动；会话内的“已验证回执”只加速完全相同的请求，**不计入**求解器幂等性证据；`ForceReevaluate` 强制走同一完整路径。
-4. 输出重叠、斜线段、端口 Y 序、间距、交叉、折弯与线长等明细。端口 Y 序可用逆序对数，竖向净位移可按每条线的竖段 Δy 求和、取绝对值再汇总；这是本项目拟用的定义。标签净空另列**只读代理**：两条水平走廊取较大值与估算文本宽度比较，不声称是渲染后的标签包围盒。
-5. 性能回归用固定规模、设置和计时范围；先算后写、取消时保持输入、按连通分量处理等均为候选方案，不是已验证的速度结论。当前布局耗时包含收敛复核，不能用单遍计时替代。
+## 6. 质量边界
 
----
-
-## 6. 功能边界与设计机会
-
-| 场景 | MoRe 5.13 的公开依据或未知项 | SimuNanju 现状 / 规划 |
-|---|---|---|
-| 布局度量与预览 | 指南描述排列和精修，不能据此断言产品没有预览或不显示指标 | 已有自动布局副本预览、前后对照页、只读三图差分与标签净空代理；实时评分和通用布局报告仍在规划 |
-| 脚本与批量 | [脚本指南](../mes_more_5_13_0/MoRe/help/html/useActionsInYourMatlabScripts.html)列出 Auto Layout、Arrange Port Blocks、Move Blocks Down、Break Subsystem 四项；不是全部菜单动作数 | 规划按动作提供脚本入口及无界面工程批处理 |
-| 端口块风格 | 左进右出是 Arrange Port Blocks 的适用条件，不是整个布局工具的限制 | 已有排列端口块；四向排列待实现、待测 |
-| 跨模型/库改名 | 指南说明模型引用需确认、库引用不进入 | 规划作用域预览、引用策略与中断报告 |
-| 版本与撤销 | 有撤销/重做；未证实内部历史持久化或完整的版本对比能力 | 规划布局差异报告、外部修改后的重放校验和历史面板 |
-| 运行时与扩展 | 第三方库清单不证明运行时架构或启动耗时 | 规划 MATLAB 进程内核心、可读源码与动作注册表 |
-
----
-
-## 7. SimuNanju 技术选择（设计，待分项验收）
-
-| 方面 | 候选方案 | 如何判断 |
-|---|---|---|
-| 布局主干 | 分层布局与保留相对位置的局部精修 | 在同一输入上比较几何变化及拓扑 |
-| 子问题求解 | 端口排序可评估匹配、动态规划及局部搜索 | 记录问题规模、解质量、耗时，不预设最快方案 |
-| 指标与测试 | 单项度量、综合分、结构快照和复杂模型分档 | 下钻到每个指标；回归与相对竞品测量分开 |
-| 撤销 | 按系统分栈、复合操作、失败回滚，分支历史为扩展 | 逐项验证外部修改、撤销和重做，不承诺无限历史 |
-
----
-
-## 8. 尚待验证
-
-- **约束与例外**：拓扑与语义相关参数必须保持；反馈路径、间距和走线风格另列适用条件。
-- **撤销标识**：评估变更计数及路径/端口号标识；需覆盖改名、移动、保存重开以及标识失配时拒绝重放。
-- **可重复与幂等**：固定遍历序、坐标量化是候选手段，不是已通过的测试；取消与写入中途失败也须分别验证。
-- **规模及平台**：计划覆盖 50/200/500/1000/2000 块和真实工程模型。现有结果仅限本机 Windows R2023b，不外推到其他平台、版本或 MoRe。
+- 整数联合行求解依赖可选 MATLAB `intlinprog`；缺少时使用纯 MATLAB 回退，未单独宣称回退与六模型同指标。
+- 文字和普通注释使用估算净空代理，没有逐标签渲染字形/OCR 遮挡保证；`measurementGate` 明确标为未测量。
+- 反馈自交超过 120 块或环枚举预算时可能为 `NaN`，不能按 0 处理。
+- dummy、行求解、beam、小图联合候选均有预算；超限时回退或保留输入。
+- 19 个外部模型和六模型证明通用性显著增强，但不能替代任意新工程的固定输入哈希、seed、指标口径与保存重开验收。
+- MoRe 只作开发期基线；最终工具和默认入口可在许可证失效后独立运行。

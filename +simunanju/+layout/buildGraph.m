@@ -72,6 +72,8 @@ rootNodes = rootNodes(ix);
 % ---- 尺寸、端口数及端口相对块顶的实际像素偏移 ----
 nIn = zeros(n, 1);    nOut = zeros(n, 1);
 inOffset = cell(n, 1); outOffset = cell(n, 1);
+inPoint = cell(n, 1); outPoint = cell(n, 1);
+inSide = cell(n, 1); outSide = cell(n, 1);
 sz = zeros(n, 2);
 for k = 1:n
     pos = get_param(core{k}, 'Position');
@@ -80,7 +82,51 @@ for k = 1:n
     nIn(k) = numel(ph.Inport);   nOut(k) = numel(ph.Outport);
     inOffset{k}  = portOffsets(ph.Inport, pos(2));
     outOffset{k} = portOffsets(ph.Outport, pos(2));
+    [inPoint{k},inSide{k}] = simunanju.layout.portGeometry(ph.Inport,pos);
+    [outPoint{k},outSide{k}] = simunanju.layout.portGeometry(ph.Outport,pos);
 end
+
+% ---- 控制端口也参与层次和行序，但不进入数据线路由数组 ----
+% Enable/Trigger/Reset/IfAction/State/Event/LConn/RConn live in additional
+% PortHandles fields rather than PortHandles.Inport.  Ignoring them can make a
+% control source look disconnected and strand a long backward loop.  Keep a
+% layout-only view with those pins appended; g.edges/routes stay unchanged.
+layoutNIn = nIn;
+layoutInOffset = inOffset;
+layoutInPoint = inPoint;
+layoutInSide = inSide;
+controlFields = {'Enable','Trigger','State','LConn','RConn','Ifaction','Reset','Event'};
+auxEdges = zeros(0,4);
+for k = 1:n
+    ph = get_param(core{k},'PortHandles');
+    pos = get_param(core{k},'Position');
+    occurrence = zeros(1,numel(controlFields));
+    for j = 1:numel(pc{k})
+        entry = pc{k}(j);
+        typ = char(string(entry.Type));
+        if isempty(typ) || ~isnan(str2double(typ)), continue; end
+        sourceBlocks = entry.SrcBlock;
+        if isempty(sourceBlocks) || sourceBlocks(1) == -1 || isempty(entry.SrcPort), continue; end
+        sp = getfullname(sourceBlocks(1));
+        if ~isKey(map,sp), continue; end
+        sourcePort = entry.SrcPort(1) + 1;
+        if sourcePort < 1 || sourcePort > nOut(map(sp)), continue; end
+        fieldIndex = find(strcmpi(controlFields,typ),1);
+        if isempty(fieldIndex), continue; end
+        handles = ph.(controlFields{fieldIndex});
+        occurrence(fieldIndex) = occurrence(fieldIndex) + 1;
+        pinIndex = occurrence(fieldIndex);
+        if pinIndex > numel(handles) || handles(pinIndex) <= 0, continue; end
+        [pt,side] = simunanju.layout.portGeometry(handles(pinIndex),pos);
+        if any(~isfinite(pt)), continue; end
+        layoutNIn(k) = layoutNIn(k) + 1;
+        layoutInOffset{k}(layoutNIn(k),1) = pt(2);
+        layoutInPoint{k}(layoutNIn(k),:) = pt;
+        layoutInSide{k}(layoutNIn(k),1) = side;
+        auxEdges(end+1,:) = [map(sp), k, sourcePort, layoutNIn(k)]; %#ok<AGROW>
+    end
+end
+layoutEdges = [edges; auxEdges];
 
 % ---- 端口块及其对端 ----
 portB = allB(isPort);
@@ -110,6 +156,11 @@ end
 
 G = struct('system', sys, 'blocks', {core}, 'sz', sz, 'edges', edges, ...
            'nIn', nIn, 'nOut', nOut, 'inOffset', {inOffset}, 'outOffset', {outOffset}, ...
+           'inPoint', {inPoint}, 'outPoint', {outPoint}, ...
+           'inSide', {inSide}, 'outSide', {outSide}, ...
+           'auxEdges', auxEdges, 'layoutEdges', layoutEdges, ...
+           'layoutNIn', layoutNIn, 'layoutInOffset', {layoutInOffset}, ...
+           'layoutInPoint', {layoutInPoint}, 'layoutInSide', {layoutInSide}, ...
            'portBlocks', {portB}, 'portInfo', {portInfo}, 'allBlocks', {allB}, ...
            'rootNodes', rootNodes);
 end

@@ -32,7 +32,9 @@ libPos=double(get_param(fv,'Position'));
 new_system(mdl,'Model','ErrorIfShadowed');
 add_block('built-in/Constant',[mdl '/A'],'Position',[40 300 80 340],'Value','3');
 add_block('built-in/Gain',[mdl '/G'],'Position',[220 210 260 250],'Gain','2');
-add_block([libName '/ForceVal'],[mdl '/ForceVal'],'Position',[200 200 270 280]);
+% Offset just enough that the canonical compact placement cannot coincide
+% with the instance's original top-left by accident.
+add_block([libName '/ForceVal'],[mdl '/ForceVal'],'Position',[205 205 275 285]);
 add_block('built-in/Outport',[mdl '/O'],'Position',[210 205 240 219]);
 add_line(mdl,'A/1','G/1'); add_line(mdl,'G/1','ForceVal/In1'); add_line(mdl,'ForceVal/Out1','O/1');
 mdlFile=fullfile(folder,[mdl '.slx']);

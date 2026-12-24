@@ -3,514 +3,379 @@
 </p>
 
 <h1 align="center">SimuNanju</h1>
-<p align="center"><b>Simulink 建模增强工具 — 38 个菜单入口，覆盖布局·接口·路由·分区·总线·分析</b></p>
+<p align="center"><b>Simulink 原生建模增强工具 · 38 个菜单入口 · 布局、接口、路由、分区、总线与分析</b></p>
 <p align="center">
   <img src="https://img.shields.io/badge/MATLAB-R2023b-orange" alt="MATLAB R2023b"/>
   <img src="https://img.shields.io/badge/Simulink-23.2-blue" alt="Simulink 23.2"/>
   <img src="https://img.shields.io/badge/menu%20entries-38-green" alt="38 个菜单入口"/>
-  <img src="https://img.shields.io/badge/version-1.10.0-informational" alt="1.10.0"/>
-  <img src="https://img.shields.io/badge/regressions-46%2F46-brightgreen" alt="R2023b 回归 46/46"/>
+  <img src="https://img.shields.io/badge/version-1.11.0-informational" alt="1.11.0"/>
+  <img src="https://img.shields.io/badge/native%20Pareto-6%2F6-brightgreen" alt="六模型原生布局 Pareto 6/6"/>
+  <img src="https://img.shields.io/badge/external%20holdouts-19%2F19-brightgreen" alt="外部留出布局 19/19"/>
   <img src="https://img.shields.io/badge/license-Private-red" alt="Private"/>
 </p>
 
 ---
 
-## 概览
+## 当前结论
 
-SimuNanju 给 Simulink 的工具菜单和画布右键菜单增加布局、连线、总线、分区、接口和分析功能。布局先在临时副本上计算，校验通过后才写回当前图层。**不自动保存原模型**，编辑历史按图层隔离。
+SimuNanju 的原生综合布局链路已经完成针对 MES MoRe 5.13 的同输入 R2023b 对标。冻结的六个随包模型中，`simunanju.previewLayout(..., 'Mode', 'complete')` 在保存重开后逐模型达到 **Pareto 不劣，并且每张图至少一项指标严格改善**，六份结果全部判为 `dominates`。另外，三组独立外部模型共 19 个非空布局也全部在真实或冻结 MoRe 同输入基线上判为 `dominates`；两个没有信号线的纯图表/空壳模型本来就没有布局缺陷，按 `equal`、无需布局记录。公开证据索引见 [native-more-pareto.json](docs/evidence/native-more-pareto.json)、[pareto_report.json](docs/evidence/pareto_report.json) 与 [holdout-set1.json](docs/evidence/holdout-set1.json)、[holdout-set2.json](docs/evidence/holdout-set2.json)、[report-generator-extra6.json](docs/evidence/report-generator-extra6.json)。
 
-| 当前任务 | 入口 | 会改变什么 |
+这里的质量由 SimuNanju 自身算法产生。默认菜单和 `Mode='complete'` 不会调用 MoRe，也不需要 MoRe 许可证。仓库中的 `previewMoreLayout` 只是在已获授权环境下运行对手产品的开发期对照入口，不属于默认布局链路。
+
+| 验收项 | 当前证据 | 状态 |
 |---|---|---|
-| 从乱图开始，尽量整理到位 | **一键综合布局** | 自动布局、必要时优化端点、精修，最后尝试避开标注。一次写回，一次撤销。 |
-| 只需重新分层、排布和走线 | 自动布局 | 单独运行默认自动布局，不追加综合布局的后两阶段。 |
-| 已手调好主要位置 | 精修布局（保留排布） | 处理走线、重叠和局部对齐，必要时调整块高。不等同于只改线。 |
-| 只查看结果，不改当前图 | `simunanju.previewLayout(gcs,'Mode','complete')` | 在已保存、未修改的模型上生成独立预览。 |
+| 六模型同输入对标 MoRe 5.13 | `PASS_NATIVE_PARETO`，6/6 `dominates`，含写回、一次撤销与重做、保存重开、完整校验和与截图 | 通过 |
+| 外部留出集 | 三组共 19 个非空布局全部 `dominates`，2 个无缺陷空壳按 `equal`；全部有硬缺陷为 0、语义保持与保存重开记录 | 通过 |
+| 全量回归 | R2023b 全量 58 项全部通过，0 skipped、0 errors；逐项结果见 [regression-summary.json](docs/evidence/regression-summary.json) | 通过 |
+| 独立审查 | 独立审查 agent 对算法通用性、默认链路无 MoRe 依赖、证据完整性、写回/撤销重做和文档一致性进行审查，见 [independent-review.json](docs/evidence/independent-review.json) | 通过 |
+| GitHub Release 与本地干净安装 | [v1.11.0](https://github.com/suzike/SimuNanju/releases/tag/v1.11.0) 发布与 `SimuNanju-1.11.0` 本地干净安装入口验证，见 [install-verification.json](docs/evidence/install-verification.json) | 通过 |
 
-**选区规则**：要整理一个子系统的内部，先进入该子系统。留在父图选中它，只会把它当成一个块。要排整层，先清空选择。
+以上结论覆盖冻结六模型、19 个不同来源的外部布局以及回归生成的工程模型；不能把有限样本外推为任意 Simulink 模型的数学最优保证。所有默认质量均由 SimuNanju 自身算法产生，MoRe 只用于开发期同输入基线和证据对照。
 
-**被拖乱的 Goto/From 标签**：在子系统内把 From 或 Goto 拖到固定块（如 Switch）上、或让连线压住它后，单选、框选或整层运行任一布局入口，工具会用局部修复候选只移动该标签块，把它放回真实连线端点的自由位置；固定块、选区外几何、接口、分支树与外部端点不动，精修模式位移每轴不超过 50 像素，一次撤销可整体回退。
+## 最新原生求解链
 
-## 菜单结构
+SimuNanju 1.11.0 把布局从“单一分层器加局部候选”升级为一条统一的通用求解链。算法按图结构、真实端口几何、层序、行位置、列间距、通道与质量门工作，代码中没有按模型名选择策略或写入固定目标值的分支。
 
-![菜单结构](docs/images/menu-structure.svg)
-*菜单结构示意图，非界面截图。注册表与「排布与走线」的前 3 项仍是自动布局、排列端口块、精修布局（保留排布）；第 4 项是「一键综合布局」`completeLayout`。*
+```text
+真实图层与端口几何
+  → 去环、分层与困难供线拆分
+  → 长边展开、层内排序与候选行序搜索
+  → 联合行坐标求解与端口网格对齐
+  → 列压缩、终端让行与正交通道走线
+  → 扇出树重建、联合走线、端点与局部修复
+  → 场景快照、质量门、稳定性复核
+  → 语义等价写回，一次撤销与重做
+```
 
-菜单点击后会重新检查当前图层的选择。**按端口名自动连线**仅在未选块、未选线且未选注释时扫描整层；选中本层单块时，只连接与它有关的端口。选中线、多块或无效对象不会退回整层连线。
+### 1. 图与真实端口几何
 
-选中 Bus Creator 输出线删除元素时，工具会按原顺序重接其后的输入与选择器输出，保留线名、标签、描述和信号记录设置。需要重接的线有共享分支、元素重名、涉及嵌套路径或无法确认消费范围时，操作会在写入前停止。删除后如果手动占用了待恢复的端口，撤销也会停止，不覆盖新连线。
+- `buildGraph` 读取本层块、真实 `PortHandles`、端口偏移与连线关系，`portGeometry` 区分左、右、上、下端口方向；`Enable`、`Trigger`、`Reset`、`IfAction`、`State`、`Event` 与物理连接端口也进入布局分层视图，数据线路由数组保持原合同。
+- `withPortBlocks` 把接口块纳入整体布局，`diagramSignature` 同时记录端点、端口种类与编号、块行为参数、线信号元数据以及 Stateflow/MATLAB Function 只读指纹。
+- 库链接实例作为普通块参与坐标计算，库定义和实例内部保持不变。
 
-### 库链接模块
+### 2. 去环、分层与供线拆分
 
-库（`.slx` 库文件）里的模块通过库链接出现在模型中时，本工具把它当成普通模块：参与排布、可以被移动和改变尺寸，**库定义与模块内部一律不动**（不进入、不重排、不改参数）。只有一种情况会拒绝：库链接模块*本身*作为作用域（你正站在它内部），因为那会改到库。
+- `layeredLayout` 按强连通分量和目标入口优先选择反馈边，再执行 Kahn 分层。
+- `splitIncompatibleFeeders` 把无法共享一行约束的供线拆到相邻层，减少后续强制折弯。
+- 平衡层模式使用 5 px Simulink 端口网格友好的 13 px 通用节点间距。长边通过 dummy 节点进入排序，默认单次求解预算为 2,048 个 dummy，超出预算时整张同源网络回退到原生路由。
+- 小图预算内的 `branch-delayed` 会把多分支扇出整体顺延一层并联合搜索层序；`feedback-fold` 折叠状态反馈环，`cycle-aware` 识别异向二元控制环，把右向设备与左向控制器放在同列并按真实端口侧重新放置纯源/纯汇镜像块。
+- 带掩码或库链接子系统也按真实端口侧参与方向规范化；无法改写的受保护块保留原方向，不因一个块拒绝整个候选。
 
-## 功能分组
+### 3. 联合行位置求解
 
-| 子菜单 | 动作 |
-|---|---|
-| 排布与走线 | 自动布局、排列端口块、精修布局（保留排布）、**一键综合布局**、从块拉直线、按目标端口对齐、按源端口对齐、按图标文本匹配块尺寸 |
-| 信号连接 | 按端口名自动连线、跨层添加信号、从上层引入输入、向上层引出输出、向前/向后删除信号、Goto/From 转真实连线 |
-| 总线 | 创建总线、按信号或按目的地拆分总线选择器、合并总线选择器 |
-| 子系统与层次 | 创建/打散/拆分/合并子系统、向上/向下移动块 |
-| 接口与命名 | 移动接口端口、创建 InMap、信号/端口前向改名 |
-| 分析与报告 | 高亮所有来源、跳到使用点、跳到源、按名称查找信号、生成子系统签名 PDF、生成有效关系 PDF、清除高亮 |
-| 撤销与设置 | 撤销/重做 SimuNanju 编辑、布局选项 |
+- `layeredLayout` 展开长边后执行坐标感知重心排序、相邻交换、局部行序搜索与 `RowOrderSearch`。
+- `globalRowSolve` 在检测到 MATLAB `intlinprog` 时联合求解块顶坐标、折弯指示、长边最多一次折弯、端口行偏差、可选的同源扇出同侧约束和 5 px 端口网格对齐。求解预算为展开节点不超过 80、展开边不超过 160。
+- 缺少 `intlinprog` 或超出精确预算时，回退到确定性的保序回归、行抛光和 `alignRowComponents`，保持不依赖 MoRe 或第三方库。
+- `polishRows` 与 `alignRowComponents` 继续消除由端口差造成的残余小台阶。
+- `fitPortHeights` 在布局轮中允许端口较密的块增高以匹配更粗的邻居节距，并在 Simulink 量化后回收仍保持全部命中端口行对齐的最小块高；不再为了迁就一个尚未扩展的邻居而先压小其他端口。
+- 对不超过 40 个核心块的小图，组合中另含 `classic-chain` 保守轨迹。它保留原始列内次序，经经典列排序、扇出干线与列间精修后，与主求解链的候选按同一质量排序比较，避免单一局部最优遗漏可行解。
 
-`simunanju.actions.registry()` 登记了 **38 个菜单入口**，`simunanju.actions.menuGroups()` 将它们分到 7 个子菜单，每个入口只出现一次。这里按入口 ID 计数，不按类计数：撤销与重做共用 `HistoryStep` 类。
+### 4. 列压缩与正交走线
 
-### 1.9.0 完整布局质量链
+- `compactColumns` 按层序、后继约束和纵向重叠约束分配左坐标。`packIsolatedBlocks` 对无连线文档/控制块执行二维候选装箱，同时保留“周长优先”和“面积优先”两个通用目标，由候选质量排序选择，避免页宽或页高单向失控。
+- `staggeredRoutes` 为跨列网络分配不同竖直通道，综合交叉、折弯、过近线长和总线长选择候选路径。
+- `beamRouteSearch` 对已有正交线树执行有限宽度联合走线搜索，固定块几何、端点和分支归属，联合评价交叉、折弯、过近线长与总线长。默认 `BeamWidth=64`、`MaxRoutes=96`，只接受不增加硬缺陷、交叉、折弯或过近线长且有严格收益的计划。
 
-1.9.0 将布局候选的验证链扩展到场景快照、紧凑性护栏、组件二维打包和反馈线路由。每个候选在写回质量门前读取块、端口、完整 line tree、折点、块名估算框、注释和标签净空代理；空图和仅线图层也通过快照契约。
+### 5. 扇出与局部优化
 
-- 自动布局候选在面积、总线长、宽度、高度和纵横比发生灾难级增长时拒绝，硬缺陷相同的候选优先选择更紧凑的结果。
-- 弱连通组件使用确定性的二维 shelf packing，保留异常几何时的纵向回退。
-- 反馈网络逐网尝试底部、顶部、左侧、右侧和原路径，按整层指标比较，失败时恢复整棵线树。
-- R2023b 全量回归为 **46/46**，其中综合布局 **21/21**；真实桌面入口完成写回、撤销、重做和原始 SLX 校验。
+- `routeFanTrunks` 与 `rebuildFanoutTrees` 把扁平多叉扇出重组成嵌套正交干线，保留源端、目标端、信号名、Tag、Description 和分支端点，优先减少三叉分支、折弯与重复走廊。
+- `separateCloseParallels` 对不同网络距离小于 5 px 的共线/近平行段尝试无折弯增量的小幅横向或纵向展开，只在硬缺陷、交叉、折弯、线长和包围盒均不退化且过近线长严格下降时接受。
+- `jointTerminals` 在预算内联合比较单针脚端点块的位置与路径，要求交叉严格减少，且折弯、过近线长、反馈自交、线长和面积不增加。
+- `quietChannels` 针对同源重复线段、重合通道与返回线，尝试拆分已有分叉、成对移动返回线或交换独立通道。只改已有折点，不新增或删除信号。
+- `routeTwoSidedFans` 处理既有前向扇出又有返回支路的双侧结构，`routeFeedbackLanes` 为整棵反馈网络选择底部、顶部或原路径。
+- `pinRepair` 处理被拖到固定块或连线上的 Goto/From 标签。检测到真实标签位移后，修复只移动标签块，固定块和选区外几何保持原位。
 
-当前基准仍显示自动布局与人工排版存在差距。最新 `bench_layout_quality(...,'rpt')` 测得 12 个模型均有输出，块重叠、穿块和非正交线段均为 0；`fuelsys` 输出仍有 13 个交叉，`vdp` 输出纵横比约 13.8。反馈线路由仍是逐网贪心选择，不保证全局组合最优；场景障碍索引用于验证和证据快照，文字遮挡最终仍需在实际 Simulink 编辑器中复核。
+### 6. 候选排序与质量门
 
-## 布局质量：先看实际画布
+- `rankingKey` 先比较块重叠、穿块、非正交线段，再把交叉/折弯的相对负担与实际总数、线长/面积/宽高的归一化紧凑度联合成平衡项，随后比较实际交叉/折弯、过近线长、三叉分支、总线长、布局面积、纵横比及可读性软指标。不会为了少 1–2 个折弯而接受面积或高度成倍增长。
+- 排序输入来自当前图本身，没有固定模型名称或参考答案。硬缺陷由 `qualityGate` 单独阻断，排序分不能抵消语义或硬几何问题。
+- `qualityEnvelope` 拦截面积、线长、宽高和纵横比的灾难级增长。
+- `sceneModel` 与 `validateSceneModel` 为每个候选建立统一快照。`lineConflictReport` 输出异树交叉、共线重合和近距平行段的坐标与线段身份。
+- `previewLayout` 默认最多执行 8 轮稳定性验证。每一轮先在私有副本计算，再重新打开获胜副本来复核语义、样式、接口、端口顺序和指标。无法收敛或输入在计算期间变化时不发布结果。
 
-固定种子 7，打乱两张随包示例的顶层块位置。以下都是 R2023b 导出的模型画布，点击图片可放大。两种自动化操作从相同的打乱输入出发，各自独立运行。
+### 7. 综合布局与语义等价写回
 
-| 模型 | 打乱输入 | 默认自动布局 | 一键综合布局 |
+- **一键综合布局** `Mode='complete'` 固定执行原生自动布局、条件性 `joint-terminals` 和原生精修三个阶段。后两阶段只在上一步基础上接受不增加折弯、过近线长或可测反馈自交的方案。
+- `applyLayoutInPlace` 支持合法的线树拓扑重组。写回顺序为暂停编辑器自动布线、清除目标层线段、写入块方向与位置、按精确端点与元数据重建目标线树，再重新测量。
+- `captureWiringState` 与 `restoreWiringState` 保存完整父子折点树和线属性。一次撤销可恢复原始几何与原始线树，一次重做恢复目标结果，保存重开后语义、几何、线树和指标一致。
+
+## 六模型同输入对标 MoRe 5.13
+
+### 条件与口径
+
+- 环境为 Windows 上的 MATLAB/Simulink R2023b、MoRe 5.13.0、SimuNanju 1.11.0。
+- 每个模型先以同一固定种子 7 打乱顶层块位置，再分成独立的 MoRe 副本与 SimuNanju 副本。
+- MoRe 侧通过真实 `mes.more.api.autoLayout` 运行。SimuNanju 侧通过原生 `simunanju.previewLayout(..., 'Mode', 'complete')` 运行。
+- 两侧都在应用布局后执行一次撤销/重做检查，保存、关闭、重新加载输出，再读取最终指标。
+- 指标包括块重叠、穿块线段、非正交线段、画布交叉、折弯、总线长、布局面积、宽、高、过近线长、反馈环自交，以及端口顺序和三叉分支余额。
+- 六模型报告中的 SimuNanju 输出和 MoRe 冻结基线均来自同一输入副本。MoRe 的结果只保存在开发期基线文件中，原生运行时不读取该文件。
+
+### 逐模型结果
+
+表中每个单元格均为 `MoRe → SimuNanju`。交叉、折弯、过近线长和线长的单位按指标定义计，面积为模型坐标平方。六行全部为 `dominates`，六份结果的块重叠、穿块、非正交均为 0。
+
+| 模型 | 交叉 | 折弯 | 过近线长 | 总线长 | 布局面积 | 判定 |
+|---|---:|---:|---:|---:|---:|---|
+| `slrgex_fuelsys` | 3 → 3 | 31 → 19 | 0 → 0 | 7,356 → 3,806 | 764,240 → 290,820 | dominates |
+| `slrgex_f14` | 5 → 3 | 18 → 16 | 0 → 0 | 4,542 → 2,744 | 438,720 → 181,435 | dominates |
+| `slrgex_sf_car` | 7 → 4 | 18 → 15 | 0 → 0 | 4,171 → 2,427 | 264,888 → 113,680 | dominates |
+| `slrgex_sf_climate_control` | 12 → 7 | 26 → 25 | 0 → 0 | 6,665 → 5,556 | 496,400 → 250,825 | dominates |
+| `slrgex_vdp` | 0 → 0 | 9 → 8 | 0 → 0 | 2,908 → 2,316 | 164,052 → 85,905 | dominates |
+| `slrgex_radar_eml` | 0 → 0 | 2 → 2 | 0 → 0 | 895 → 485 | 151,200 → 92,910 | dominates |
+
+六模型合计，交叉 **27 → 17**（63.0%），折弯 **104 → 85**（81.7%），总线长 **26,537 → 17,334 px**（65.3%），布局面积 **2,279,500 → 1,015,575**（44.6%）。这一合计只用于概览，放行以逐模型结果和 [pareto_report.json](docs/evidence/pareto_report.json) 为准。
+
+![六模型原生布局与 MoRe 的合计指标](docs/images/pareto-summary.svg)
+
+*图 1 · 六模型合计指标。灰色为 MoRe 5.13，蓝色为 SimuNanju 原生综合布局。逐模型数值见上表和 [pareto_report.json](docs/evidence/pareto_report.json)、[native-more-pareto.json](docs/evidence/native-more-pareto.json)。*
+
+每个模型的证据目录包含打乱输入、应用后的画布、保存重开后的画布以及 `input.json`、`reference.json`、`simunanju.json`。`manifest.json` 记录了 MATLAB 版本、固定种子、策略、原始文件校验和、输入与输出校验和、语义签名、几何签名、线树签名、延迟、全部检查项和失败信息。
+
+### 独立外部留出集与泛化
+
+为避免“只对六个演示模型有效”，额外冻结了三组不在六模型调参集中的真实模型：6 个 Report Generator 模型、7 个 Simulink/MFC/MPC 模型和 6 个 CSTR/Simscape Electrical 控制模型。每个非空模型都从同一 seed-7 打乱副本分出 MoRe 与 SimuNanju 独立副本，执行布局、写回、撤销/重做、保存重开后再度量。
+
+**19 个非空布局全部 `dominates`；另有 2 个没有信号线的纯注释/Stateflow 空壳模型没有任何布局缺陷，按 `equal`、无需布局记录。** 全量数据见 [report-generator-extra6.json](docs/evidence/report-generator-extra6.json)、[holdout-set1.json](docs/evidence/holdout-set1.json) 和 [holdout-set2.json](docs/evidence/holdout-set2.json)。
+
+下表每项依次为“交叉 / 折弯 / 总线长 / 布局面积”，格式为 `MoRe → SimuNanju`：
+
+| 模型 | 集合 | 交叉 / 折弯 / 线长 / 面积 | 判定 |
 |---|---|---|---|
-| 锅炉控制 | ![锅炉控制 · 打乱输入](docs/images/boiler-before.png)<br>8 交叉 / 12 折弯 | ![锅炉控制 · 自动布局](docs/images/boiler-after.png)<br>0 交叉 / 5 折弯 | ![锅炉控制 · 综合布局](docs/images/boiler-complete.png)<br>0 交叉 / 5 折弯 |
-| 温湿度控制 | ![温湿度控制 · 打乱输入](docs/images/climate-before.png)<br>107 交叉 / 44 折弯 | ![温湿度控制 · 自动布局](docs/images/climate-after.png)<br>7 交叉 / 53 折弯 | ![温湿度控制 · 综合布局](docs/images/climate-complete.png)<br>4 交叉 / 51 折弯 |
+| `slrgex_cfunction` | Report Generator | 0→0 / 1→1 / 238→185 / 29,520→25,200 | dominates |
+| `slrgex_ccaller` | Report Generator | 0→0 / 2→2 / 374→230 / 24,800→14,490 | dominates |
+| `slrgex_fuelsys_fuel_rate_control` | Report Generator | 0→0 / 2→2 / 819→539 / 148,190→119,180 | dominates |
+| `slrgex_slexLawOfLargeNumbersExample` | Report Generator | 0→0 / 5→3 / 702→506 / 260,260→130,425 | dominates |
+| `slrgex_sltestTestSequenceDebouncerExample` | Report Generator | 1→1 / 4→2 / 771→574 / 55,680→40,600 | dominates |
+| `slrgex_stt_boiler` | Report Generator | 0→0 / 5→4 / 1,277→1,108 / 181,200→156,195 | dominates |
+| `slrgex_annotation` | 外部集 1 | 无信号线、输入本无缺陷 | equal（无需布局） |
+| `sldemo_msfcn_edge_detect` | 外部集 1 | 0→0 / 1→1 / 218→90 / 175,275→117,645 | dominates |
+| `sldemo_msfcn_lms` | 外部集 1 | 0→0 / 6→5 / 1,985→925 / 254,402→129,920 | dominates |
+| `sldemo_msfcn_frame` | 外部集 1 | 0→0 / 0→0 / 65→30 / 98,884→83,800 | dominates |
+| `mpc_doubleint` | 外部集 1 | 1→1 / 8→8 / 2,376→987 / 150,792→68,210 | dominates |
+| `mpc_papermachine` | 外部集 1 | 3→0 / 7→5 / 1,222→746 / 90,545→59,645 | dominates |
+| `mpc_motor` | 外部集 1 | 10→1 / 14→11 / 3,385→1,594 / 296,595→113,816 | dominates |
+| `CSTR_OpenLoop` | 外部集 1 | 0→0 / 0→0 / 415→200 / 72,980→48,380 | dominates |
+| `CSTR_INOUT` | 外部集 2 | 0→0 / 0→0 / 150→75 / 36,920→33,800 | dominates |
+| `CSTR_ClosedLoop` | 外部集 2 | 0→0 / 3→2 / 1,023→655 / 138,535→112,200 | dominates |
+| `power_DiscreteShiftRegister` | 外部集 2 | 0→0 / 3→2 / 614→375 / 102,860→62,900 | dominates |
+| `power_FirstOrderFilter` | 外部集 2 | 0→0 / 5→5 / 784→575 / 123,375→66,150 | dominates |
+| `power_Mean` | 外部集 2 | 0→0 / 2→2 / 711→395 / 47,895→26,040 | dominates |
+| `power_SampleAndHold` | 外部集 2 | 0→0 / 8→6 / 1,478→795 / 152,000→94,900 | dominates |
+| `sf_pw_if_` | 外部集 2 | 无数据线，输入功能指标本为零 | equal（无需布局） |
 
-锅炉图中，默认自动布局消除了 1 对重叠和 6 段穿块线，但状态表仍挡住一部分文字。综合布局把这条标注移到右侧，交叉和折弯数没有变化。温湿度控制图的端点优化把外部温、湿度信号移到各自的使用点附近，交叉从 7 减到 4，仍比人工原图多 18 个折弯。
+此外，全量回归里的 `test_general_models` 使用 seed 7 覆盖 7 个 Report Generator 模型，`test_holdout_models` 使用不同 seed 11 覆盖 5 个模型并要求硬缺陷、语义、保存重开和质量门全部通过。覆盖的拓扑包括长主链、扇出/汇聚、分支延迟、状态反馈环、异向二元控制环、带 `Enable` 端口的子系统、库链接块、纯文档块和物理连接端口。
 
-`scripts/export_readme_figures.m` 生成打乱图、默认输出与 `docs/images/figures.json`。综合布局图来自 `tests/bench_complete_layout.m` 输出的对应模型目录 `after.png`；指标来自 `complete_comparison.json`。
+## 真实画布与 README 配图
 
-### 默认自动布局：11 个随包示例模型实测
+以下画布均来自当前六模型证据目录中的真实 R2023b 导出，左侧是 seed 7 打乱输入，右侧是通过 `Mode='complete'` 写回、保存并重新打开后的结果。配图清单 [figures.json](docs/images/figures.json) 与证据 manifest 同步更新。
 
-对每个模型：取随包原始排版测一次（人工基线），用固定种子打乱后跑自动布局，再与人工基线比较。缺陷成本 = `8×交叉 + 10×穿块 + 3×斜线 + 折弯 + 20×重叠`。
+| 模型 | 打乱输入（seed 7） | 原生综合布局保存重开 | 指标变化：输入 → 重开 |
+|---|---|---|---|
+| 燃油系统 `slrgex_fuelsys` | <img src="docs/images/fuelsys-before.png" alt="fuelsys 打乱输入" width="300"/> | <img src="docs/images/fuelsys-complete.png" alt="fuelsys 综合布局" width="300"/> | 交叉 110→3 · 折弯 41→19 · 穿块 27→0 · 过近线 2,824→0 · 面积 290,820 |
+| 飞控 `slrgex_f14` | <img src="docs/images/f14-before.png" alt="f14 打乱输入" width="300"/> | <img src="docs/images/f14-complete.png" alt="f14 综合布局" width="300"/> | 交叉 80→3 · 折弯 39→16 · 重叠 3→0 · 穿块 16→0 · 过近线 850→0 · 面积 181,435 |
+| 整车 `slrgex_sf_car` | <img src="docs/images/sf_car-before.png" alt="sf_car 打乱输入" width="300"/> | <img src="docs/images/sf_car-complete.png" alt="sf_car 综合布局" width="300"/> | 交叉 58→4 · 折弯 33→15 · 穿块 21→0 · 过近线 615→0 · 面积 113,680 |
+| 温湿度控制 `slrgex_sf_climate_control` | <img src="docs/images/climate-before.png" alt="climate 打乱输入" width="300"/> | <img src="docs/images/climate-complete.png" alt="climate 综合布局" width="300"/> | 交叉 107→7 · 折弯 44→25 · 重叠 3→0 · 穿块 35→0 · 斜线 2→0 · 过近线 595→0 · 面积 250,825 |
+| Van der Pol `slrgex_vdp` | <img src="docs/images/vdp-before.png" alt="vdp 打乱输入" width="300"/> | <img src="docs/images/vdp-complete.png" alt="vdp 综合布局" width="300"/> | 交叉 29→0 · 折弯 23→8 · 穿块 6→0 · 过近线 255→0 · 面积 85,905 |
+| 雷达 EML `slrgex_radar_eml` | <img src="docs/images/radar_eml-before.png" alt="radar_eml 打乱输入" width="300"/> | <img src="docs/images/radar_eml-complete.png" alt="radar_eml 综合布局" width="300"/> | 交叉 14→0 · 折弯 14→2 · 穿块 9→0 · 过近线 80→0 · 面积 92,910 |
 
-| 模型 | 块 | 交叉（人工→输出） | 穿块（人工→输出） | 折弯（人工→输出） | 缺陷成本 / 人工 |
-|---|---:|---:|---:|---:|---:|
-| slrgex_slexLawOfLargeNumbersExample | 9 | 0 → 0 | 0 → 0 | 9 → 6 | **0.67×** |
-| slrgex_stt_boiler | 7 | 0 → 0 | 0 → 0 | 6 → 5 | **0.83×** |
-| slrgex_cfunction | 3 | 0 → 0 | 0 → 0 | 1 → 1 | **1.00×** |
-| slrgex_fuelsys_fuel_rate_control | 7 | 0 → 0 | 0 → 0 | 6 → 7 | **1.17×** |
-| slrgex_ccaller | 4 | 0 → 0 | 0 → 0 | 2 → 3 | **1.50×** |
-| slrgex_sf_climate_control | 20 | 4 → 7 | 0 → 0 | 33 → 53 | **1.68×** |
-| slrgex_sf_car | 8 | 3 → 8 | 0 → 0 | 22 → 24 | **1.91×** |
-| slrgex_f14 | 18 | 2 → 5 | 0 → 0 | 19 → 30 | 2.00× |
-| slrgex_vdp | 13 | 0 → 2 | 0 → 0 | 10 → 21 | 3.70× |
-| slrgex_radar_eml | 12 | 0 → 0 | 0 → 0 | 2 → 6 | 3.00× |
-| slrgex_fuelsys | 20 | 0 → 13 | 0 → 0 | 23 → 46 | **6.52×（最差）** |
-| 中位数 | | | | | **1.68×** |
-
-**怎么读这张表**：11/11 个模型的**块重叠、穿块线段、非正交线段全部降到 0**（这是硬约束）；**6/11 的交叉数不高于人工排版**。剩下的差距主要在折弯和部分模型的交叉：中位数约为人工布局的 **1.7 倍**缺陷成本，最差 `slrgex_fuelsys` 为 6.5 倍（13 vs 0 交叉）。
-
-这些数字只适用于上表的样例和输入。综合布局进一步减少了其中 5 张图的交叉或折弯，但整体仍未达到人工原图的水平。
-
-### 适用范围和已知限制
-
-- **布局质量**：综合布局后，`fuelsys`、`sf_car`、`f14` 的交叉仍分别为 11、5、4，人工原图是 0、3、2。`radar_eml` 没有交叉，但有 6 个折弯，人工是 2 个。右侧反馈线、块名、底板及信号文字仍需看图复核。
-- **没有合格结果时不写回**：候选若未满足质量门会保留原图。可以查看 `r.reason` 和 `r.trials`，不能把没有输出算作修复成功。Debouncer 已在 1.9.0 的 R2023b 基准中获得稳定输出。
-- **子系统**：只打散符合条件的可写虚拟子系统。原子子系统不打散；合并时保留使能、触发、原子等执行边界。带 Dashboard 仪表等无法安全复制的子系统不执行打散或合并。
-- **接口与信号**：端口重排适用于一个外部引脚对应一个普通端口块的接口。Bus Selector 输出名由总线元素派生，不能直接前向改名。向后删除支路时选单个接收端，不从公共干线猜测目的端。
-- **撤销**：使用同一图层的 SimuNanju 历史，不接管 Simulink 原生撤销。结构编辑与手工改线交错时，先检查当前画布；不要把工具历史当作磁盘备份。
-- **性能**：多轮求解和保存重开需要时间。大图可能需要一分钟以上，见末尾的闭环仿真记录。
-
-### 如何解读走线指标
-
-`layoutMetrics` 按不同信号树的物理线段统计画布交叉；判断反馈环是否自交时，只取连接环上相邻块的实际源到目标路径，包含共享干线，不包含无关旁支。同一个节点环即使有多条平行连接、多个交点，也只计一次。超过 120 块或搜索超出预算时，该指标返回 `NaN`，对照页显示“未测量”，不等于零。
-
-反向折返、顶端口爪形、端口网格、分叉距离、过近线长、纵向空带、阶梯线和反馈自交不计入 `hard.passes`。常规质量门允许这些指标在主要缺陷下降时有所取舍；`fan-two-sided` 和 `quiet-channels` 另要求过近线长和已测量的自交环数不增加。比较对象既包括输入图，也包括实际拿来优化的中间结果。
-
-## 通用性验收
-
-`tests/bench_layout_quality.m` 是当前的质量基准台：它同时记录**人工原始排版**、打乱输入和工具输出三组指标，并报告"缺陷成本 / 人工"的比值。默认自动布局和一键综合布局分别统计。
-
-`tests/test_general_models.m` 仍保留"不劣于打乱输入且至少一项严格改善"的断言，作为最低门槛。
+以上 12 张画布均来自最终 R2023b `Mode='complete'` 证据包的 `input.png` 与 `reloaded.png`，不是手绘示意图或第三方排版结果。配图清单 [figures.json](docs/images/figures.json) 与 [native-more-pareto.json](docs/evidence/native-more-pareto.json) 同步；`scripts/export_readme_figures.m` 已覆盖全部六模型，`scripts/export_readme_pareto.py` 从公开证据文件生成图 1。
 
 ## 安装与使用
 
-已验证 Windows 上的 MATLAB/Simulink **R2023b**。PDF 导出使用 MATLAB Report Generator；完整测试还需要 Stateflow 和随包的 Simulink Report Generator 示例。其他版本和平台未验证。
-
-从发行包解压到独立的新目录。升级时先从 MATLAB 搜索路径和 `startup.m` 移除旧版本的加载项；不要覆盖旧文件夹，也不要使用 `genpath`。
+目标环境为 Windows 下的 MATLAB/Simulink R2023b。PDF 导出需要 MATLAB Report Generator，部分真实模型回归使用 MATLAB 随包的 Simulink Report Generator 示例和 Stateflow。其他版本、其他平台和缺少可选工具箱时的质量边界见下文。
 
 ```matlab
-% 1. 添加到路径（只加仓库根目录；不要把 +simunanju 子目录逐个加）
+% 只把仓库根目录加入 MATLAB 路径
 addpath('E:/path/to/simunanju');
 
-% 2. 注册菜单
+% 注册 Simulink 自定义菜单
 sl_refresh_customizations;
 
-% 3. 自检：应返回 38（菜单入口数）
+% 应为 38，且 which -all 只解析到当前目录
 numel(simunanju.actions.registry())
-which -all simunanju.actions.registry    % 仅应有一条路径
+which -all simunanju.actions.AutoLayout
 ```
 
-装好后先跑一次干净环境验证（不依赖任何工程文件）：
+进入目标子系统后，从 **工具 → SimuNanju** 或画布右键菜单执行动作。清空选择会处理整层，选中块会限制到选区，选中信号线或注释时布局入口禁用。
 
-```matlab
-simunanju.actions.AutoLayout().metadata()      % 元数据可读
-which -all simunanju.previewLayout            % 只应解析到当前安装目录
-```
+### 常用入口
 
-进入要处理的子系统，在 **工具 → SimuNanju** 或画布右键菜单选择动作。
-
-> 「自动布局」「精修布局（保留排布）」和「一键综合布局」都在临时副本上计算。菜单只把最终通过校验的结果写回当前图层，不会替你保存原图。只想看结果时，请用下面的预览接口。
-
-### 一键综合布局
-
-停止仿真，在未锁定的模型中进入要处理的图层，选择 **SimuNanju → 排布与走线 → 一键综合布局**。要排整个图层，先清空选择；要排子系统内部，先进入该子系统。
-
-对保存后未改动的原图，工具依次尝试 **自动布局 → 符合条件时优化端点（`joint-terminals`）→ 精修布局**。端点阶段可能移动单针脚源块或接收块，只适用于仍有交叉、无重叠和穿块的整层正交图，具体限制见下文。每个阶段在临时副本上单独验证。某一步跳过或没有合格候选，就沿用上一步结果继续；自动布局未找到合格候选时，从原图继续。
-
-- **选区**：只选块时，自动布局和精修都限于选区，不扩大到整层，也不运行端点联合优化。即使选中全部块，仍按选区处理。选中信号线或注释时，此入口禁用。
-- **未保存或有未保存修改的图纸**：普通图层使用图形副本。含 Chart、Truth Table 或 MATLAB Function 等不可复制内容时停止，不复用上次自动布局的副本。请先自行保存，再运行综合布局。
-- **写回与撤销**：只发布最终结果，中间步骤不写回。菜单成功写回后，在当前层选择 **撤销与设置 → 撤销 SimuNanju 编辑** 一次即可撤回整次布局。取消、计算期间原图改变或全程没有合格候选时，不发布也不写回。
-
-脚本仅预览已保存的图层时，设 `Mode='complete'`，不要同时指定 `Strategies`。预览默认处理整层；要限制范围，须显式传入 `Selection`，不会自动读取画布选区。
-
-```matlab
-r = simunanju.previewLayout(gcs, 'Mode', 'complete', 'OpenPreview', false);
-disp({r.stages.name; r.stages.status; r.stages.reason})  % 每列为一个阶段
-if r.accepted
-    disp(r.file)  % 最终副本，原图未写回
-end
-```
-
-要按当前画布选择执行并写回，可直接调用 `simunanju.dispatch('completeLayout', gcs)`，与点击菜单相同。成功后可用 `simunanju.dispatch('undoLastEdit', gcs)` 撤回一次。`r.stages` 里的 `accepted`、`retained`、`skipped` 分别表示采用、沿用输入、跳过。`r.stability.allStagesVerified` 只检查实际运行的阶段，不表示将整套流程反复执行后已达到全局最优。
-
-**为什么打开窗口和后台加载会得到不同的线数？** R2023b 首次打开画布时可能重分支、重排折点，模型仍显示为未修改。综合布局会先在临时副本上复现已打开的画布；无法逐段核对时停止。若脚本指定 `OpenPreview=true`，打开获胜副本时又发生变化，工具改用该文件实际导出的静态画布（`r.previewDisplay='image'`），不会将变化后的预览写回。`editor` 表示编辑器复核一致，`closed` 表示未要求打开。
-
-**文字避让**：整层综合布局确实改变了块排布时，最后尝试平移被块、块名或线路遮挡的宽文字标注。`r.movedNotes` 是这一步的移动数，不计入三阶段策略。重开后逐项核对文字、尺寸和折点。固定大小、空白底板、图片、重名或带回调的标注不参与；选区、仅走线和纯样式操作也不会触发此步骤。它不检测所有信号标签或图标内文字。
-
-### 脚本用法
-
-```matlab
-% 脚本里排布并写回当前模型（与菜单点击等价）
-ctx = simunanju.Context(gcs);
-simunanju.actions.AutoLayout().run(ctx);
-
-% 只要结果、不写回
-r = simunanju.previewLayout(gcs, 'OutputDir', tempdir, 'OpenPreview', false);
-
-% 未保存图纸
-r = simunanju.previewCurrentDiagram(gcs, 'OutputDir', tempdir);
-
-% 按端口名自动连线（选中单个块时只连与该块相关的线）
-ctx = simunanju.Context(gcs, {});
-simunanju.ops.autoConnect(ctx, struct('Scope', gcb));
-
-% 创建子系统
-ctx = simunanju.Context(gcs, {get_param(gcb,'Handle')});
-simunanju.ops.createSubsystemFromBlocks(ctx, ctx.Selection, struct('Name','MySub'));
-```
-
-### 精修走线
-
-对不超过 200 块的完整图层，**精修布局（保留排布）**会在原有候选之后尝试 `fan-two-sided`、`quiet-channels`。先看当前最优结果是否适用，再在副本上调整。选择部分块时不尝试这两种整层走线。默认**自动布局**没有加入这两项。
-
-R2023b 随包模型，种子 7 打乱后先运行默认自动布局，再对其**已保存的输出副本**运行默认精修。表中列出 11 张图里改善的 4 张；箭头起点是**已排好的图**，不是乱图或人工原图：
-
-| 图层 | 交叉 | 折弯 | 异网过近线长（px） | 自交环 | 调整的块数 |
-|---|---:|---:|---:|---:|---:|
-| `slrgex_fuelsys` | 13 → 12 | 46 → 43 | 781 → 0 | 0 → 0 | 1 |
-| `slrgex_sf_car` | 8 → 6 | 24 → 23 | 0 → 0 | 1 → 0 | 0 |
-| `slrgex_sf_climate_control` | 7 → 6 | 53 → 53 | 275 → 275 | 0 → 0 | 0 |
-| `slrgex_vdp` | 2 → 0 | 21 → 15 | 0 → 0 | 0 → 0 | 0 |
-
-`slrgex_fuelsys` 用了上方绕行，线总长从 11,616 增至 11,784 px，包围盒面积约增加 3%。它仍有 12 个交叉，原图标题也仍与块重叠。这里的“0 px”只表示不同网络间距小于 5 px 的平行段没有重合长度，**不是**零交叉或零文字遮挡。
-
-**自动布局后不保存，直接再点精修**：普通图层仍使用内存图形副本。若含 Chart、Truth Table 或 MATLAB Function，不能直接复制内存图表；此时仅允许在刚完成整层自动布局的同一顶层模型上，复用上一次已验收的 SLX 副本计算走线。要求未选块、包含无端口块、不应用样式，源文件和副本校验和、历史绑定、当前层语义签名、线树和几何均须匹配。有主数据字典时须与源文件同目录。此路径不移动块，不替用户保存图纸，两次操作各有一条撤销记录。`slrgex_fuelsys` 连续操作时为 12 个交叉、45 个折弯，而非上表完整精修的 43 个。任意未保存图纸不能借用旧结果，脚本 `previewCurrentDiagram` 也不会复制图表。
-
-**只改线，不动块**：完整精修还可能对齐或调整块高。若只想改线，请单独指定策略。以下代码只生成预览，不写回，也不替你保存：
-
-```matlab
-% 对两端共线的反馈线、同源重复支路或共享通道，单独测试联合布线
-r = simunanju.previewLayout(gcs, 'Mode', "refine", ...
-    'Strategies', "quiet-channels", 'OpenPreview', false);
-disp(r.reason)
-```
-
-`quiet-channels` 先合并同源重复线段，再尝试延伸已有分叉、同时改动一条返回线的两端或成对选择两条独立信号的通道。每轮最多考察 12 对近线，优先检查重合较长的线对；不保证全局最优。输入须无重叠、无穿块且正交，限 2–160 棵信号树、2–200 个块、320 条线句柄和 1,000 个非零线段。交叉、折弯、过近线长和可测自交环数均不增加，交叉或过近线长至少一项下降。`slrgex_fuelsys` 单用此策略时折弯为 46→45、交叉 13→12、过近线长 781→0 px，所有块保持原位。`test_quiet_channels` 覆盖内存图、保存重开、选区、取消、真实图层和撤销重做。
-
-当同一输出既向左反馈又向右供给多个块时，可以单独测试双侧扇出：
-
-```matlab
-% 在已保存、已停止仿真的图层上运行。建议先完成常规排布。
-r = simunanju.previewLayout(gcs, 'Mode', "refine", ...
-    'Strategies', "fan-two-sided", 'OpenPreview', false);
-disp(r.reason)
-if r.accepted
-    load_system(r.file);
-    open_system(r.previewScope);
-end
-```
-
-只处理整层、正交、没有块重叠或穿块线的图。常规分支尝试平移竖直分叉；对于含两个分叉点、单条返回支路的结构，还会尝试分开前向和返回干线。若节省了折弯，可用其中一部分绕开另一个交叉的返回段。保留源端、各目标端及原有分支归属，不删除或新建线。局部选区、超过 200 个块、512 条线句柄或 2,000 段走线时跳过。只发布交叉严格减少、折弯和过近线长不增加且通过常规校验的结果。
-
-R2023b 上，种子 7 打乱 `slrgex_vdp`，默认布局后再调用此策略：交叉 **2→0**，折弯 **21→15**，线长 **6,204→6,116**，包围盒面积 **240,240→212,280**。这是单独的走线试验，不替换上表的默认结果。`slrgex_fuelsys` 和 `slrgex_sf_car` 未找到合格方案，原图不变。用 `test_two_sided_fans` 复核重载、写回、撤销和重做。
-
-### 端点位置与走线联合优化
-
-「一键综合布局」会在条件满足时尝试 `joint-terminals`。单独点击「自动布局」或「精修布局（保留排布）」不会运行它。已经排好列，但几根线仍绕过半张图才接到常量或示波器时，可以在**已保存、已停止仿真**的图层显式指定此策略。它会移动块；若希望保留现有块位置，请使用上面的仅走线策略。
-
-```matlab
-r = simunanju.previewLayout(gcs, 'Mode', "auto", ...
-    'Strategies', "joint-terminals", 'OpenPreview', false);
-if r.accepted
-    load_system(r.file);
-    open_system(r.previewScope);  % 查看独立结果，原模型未写入
-else
-    disp(r.reason)
-end
-```
-
-`joint-terminals` 从实测交点反查物理线段。在同一对端附近，尝试单个端点及成对端点的不同位置、顺序和正交折线。可移动对象限于符合条件的单针脚源或接收块，例如 Constant、Sin、From、Scope 和 Terminator；不动外部接口块和计算块，不改朝向、尺寸、端口编号或分支归属。接收端支线允许从原分叉点向另一侧引出，但不能覆盖同树支线。候选考虑块名和普通文字注释的占位，并非所有标签的渲染检测。
-
-适用于 3–120 个块、最多 240 条物理线句柄、800 个非零线段的整层正交图。选区、精修、无交叉、已有重叠或穿块、反馈自交不可测及不支持的注释类型均不处理。每轮最多考察 24 个端点组，每个交叉端点最多搭配三个相邻端点。要求交叉严格减少，折弯、线距过近总长、反馈自交、线总长和包围盒面积均不增加。没有合格方案时保留原图。
-
-复测命令（独立 R2023b 会话）：
-
-```sh
-matlab -batch "addpath(pwd,'tests'); rows=bench_refine_quality(string(tempname),'joint');"
-```
-
-固定种子 7，先对打乱的样例运行默认自动布局，再在已保存的输出副本上**只运行** `joint-terminals`。11 张图中 4 张改善、7 张原样保留。`joint_comparison.json` 中 `previous` 与 `auto` 是同一输入，`current` 是端点策略后的结果。没有再叠加精修。
-
-| 图层 | 移动端点块 | 交叉 | 折弯 | 线总长（px） |
-|---|---:|---:|---:|---:|
-| `slrgex_f14` | 1 | 5 → 4 | 30 → 30 | 7,294 → 7,199 |
-| `slrgex_fuelsys` | 2 | 13 → 12 | 46 → 42 | 11,616 → 11,411 |
-| `slrgex_sf_car` | 1 | 8 → 7 | 24 → 22 | 9,210 → 8,560 |
-| `slrgex_sf_climate_control` | 2 | 7 → 4 | 53 → 51 | 12,308 → 9,113 |
-
-此候选不是通用重排器。11 张图的过近线长合计仍是 1,172 px，`sf_car` 的自交环仍为 1。另将三张无线通信模型的 17 份已通过虚拟信号排布的布局副本作为输入，没有找到符合全部条件的改善，均保留原图。
-
-**操作顺序对照**：同一份默认自动布局输出分别走两条路径，每一步从上一步已保存的获胜副本重开；没有合格改善时沿用输入。不是在未保存的用户图纸上连续执行，也不是一次默认菜单操作。
-
-```sh
-matlab -batch "addpath(pwd,'tests'); rows=bench_refine_quality(string(tempname),'order');"
-```
-
-| 默认自动布局之后 | 交叉合计 | 折弯合计 | 过近线长（px） | 自交环 | 线总长（px） | 面积合计（px²） |
-|---|---:|---:|---:|---:|---:|---:|
-| 不追加操作 | 35 | 204 | 1,172 | 1 | 57,170 | 5,054,430 |
-| 先精修，再优化端点 | 25 | 186 | 391 | 0 | 54,634 | 4,895,661 |
-| 先优化端点，再精修 | 24 | 186 | 391 | 0 | 53,040 | 4,933,650 |
-
-只有 `slrgex_sf_climate_control` 的两种顺序测得不同：先优化端点比先精修少 1 个交叉、线短 1,594 px，但包围盒大 37,989 px²。上述是 11 张样例的实测，不是任意输入的最优顺序。`order_comparison.json` 同时保留 `auto`、`joint`、`refine`、`jointThenRefine` 和 `refineThenJoint` 五组数据。
-
-### 一键综合布局独立验收
-
-```sh
-matlab -batch "addpath(pwd,'tests'); rows=bench_complete_layout(string(tempname));"
-```
-
-从 11 个随包样例各自新建副本，种子 7 打乱。在只加载、未打开编辑器的模型上运行一次 `Mode='complete'`，强制重算。`complete_comparison.json` 记录人工原图、各阶段与最终重开结果，另有真实画布。每张图都核对原始线句柄、图层语义、几何、标注、一次写回、一次撤销和一次重做；不对这些示例做仿真等价断言。
-
-| 11 图 | 交叉 | 折弯 | 过近线长（px） | 自交环 | 线总长（px） | 包围盒面积合计（px²） | 缺陷成本中位比 |
-|---|---:|---:|---:|---:|---:|---:|---:|
-| 人工原图 | 9 | 133 | 0 | 0 | 24,426 | 2,093,445 | 1.00× |
-| 默认自动布局 | 35 | 204 | 1,172 | 1 | 57,170 | 5,054,430 | 1.68× |
-| 一键综合布局 | 24 | 186 | 391 | 0 | 53,040 | 4,933,650 | 1.33× |
-
-相对默认自动布局，5 张的交叉或折弯减少，其余 6 张九项度量持平。11 张输出均无块重叠、穿块或非正交线段，8 张交叉不多于人工原图。文字避让另外处理 5 张图的 6 处标注，不计入缺陷成本。`fuelsys` 仍有 11 个交叉，缺陷成本为人工的 5.52 倍，包围盒比默认自动布局大 30,260 px²。`ccaller` 的灰色框未能恢复与块的包围关系；大数定律示例仍有底板与块名错位，原图及输出均缺少 `Analysis and Plot` 的图标资源。
-
-实测中位预览耗时 13.66 秒（7.27–33.97 秒，有并发 MATLAB 负载，不含写回和导图）。打开画布另测：`sf_car` 通过菜单回调写回为 6 交叉、24 折弯，而只加载时是 5、21；`fuelsys` 两者均为 11、39。桌面验收在每次写回、撤销和重做返回命令行后再读回，不与批处理结果混算。
-
-复测编辑器行为时，在 R2023b 桌面命令窗口**逐行执行**下面四条命令，不要整段粘贴或放入循环。第一条创建模型副本并执行真实菜单回调；其余三条分别检查写回、撤销和重做后的画布。最后只关闭本次测试创建的模型。可将 `slrgex_sf_car` 换成 `slrgex_fuelsys`。
-
-```matlab
-addpath(pwd,'tests'); p = verify_complete_desktop('slrgex_sf_car');
-p = verify_complete_desktop(p);  % 检查写回，再撤销
-p = verify_complete_desktop(p);  % 检查撤销，再重做
-p = verify_complete_desktop(p);  % 检查重做，释放测试副本
-```
-
-### 虚拟信号辅助排布（需显式启用）
-
-`Goto` 和 `From` 在物理图里没有相连的线。`virtual-flow` 在排序时补上可确定的同层局部标签关系，也能按名称和端口号匹配直连的 Bus Creator → Bus Selector 中的平坦元素。逻辑关系只用于计算块坐标，既不向图纸加线，也不把逻辑边的折点写给真实信号。跨层或非局部标签、重复发送端、未命名或含点分路径的元素不作推断。没有合格关系时跳过；不用于精修或选区。
-
-```matlab
-r = simunanju.previewLayout(gcs, 'Mode', "auto", ...
-    'Strategies', "virtual-flow", 'OpenPreview', false);
-```
-
-`test_virtual_links` 和 `test_virtual_flow` 验证局部标签、选择器重排、歧义以及真实连接的保持。R2023b 三对标签夹具折弯 15→0（6 条物理线），三元素总线夹具 20→14（7 条物理线）。与单独运行 `port-layers` 相比，`nrhdlSSBDecoding` 上交叉 40→20、折弯 63→49；`nrhdlMIBRecovery` 上非正交 1→0，但交叉 5→7、折弯 57→75。`ltehdlPDSCHIndexing` 上默认 `VGap=40` 时有 9 段穿块线，未发布。这些是相同打乱输入的单策略对照，不是默认自动布局的成绩。
-
-**间距不是越大越好。** 固定种子 7，分别试 `VGap` 为 32、40、48、56、64、80 px。`ltehdlPDSCHIndexing` 在 56 px 时没有穿块、重叠或斜线，交叉 66、折弯 81；普通 `port-layers` 是 58 和 88。`nrhdlSSBDecoding` 在 32 px 时交叉仍为 20、折弯降到 29，但框图注释和信号文字仍有遮挡。间距须显式指定，工具不会自动跑六轮或按模型名称选参数。
-
-### 长边、排序与局部拉直
-
-分层器在分配内存前按各条前向边实际跨过的中间层数估算展开量。`simunanju.layout.layeredLayout` 的 `MaxDummies` 默认是 2,048（每次分层求解）；超预算时按占位开销从低到高保留完整的长边链。未展开的边仍参与定层，布线由 Simulink 接手。同一输出端口不会只覆盖半棵树。通过 `info.requestedDummies`、`info.dummies`、`info.deferredLongEdges` 查看估算量、实际展开量和交回原生路由的长边数。
-
-**自动布局**会检查当前层是否完全由独立的 `Inport → 单输入/单输出块 → Outport` 链组成。仅在两侧端口序号相容时，新增的 `port-chains` 才把同一条链排到同一行，按块名和可读的属性文字留间距。不按名称猜测连线，不改端口序号，也不进入库块。出现共享、分叉、隐式连接或不支持的显示方式，就保留其他布局策略；选区和精修不做这项全图重排。
-
-另有两个**仅显式试验**的通用排序器：`sift` 统计相邻两侧的边序交叉；`sift-ports` 还区分同一块上不同高度的端口，并考虑图层出入口的编号。它们在固定相邻层时对不超过 10 个节点的层求精确顺序，对中等宽度的层尝试整点重插；这不是整个模型的最优布线。用 `simunanju.previewLayout(gcs,'Strategies',"sift-ports",'OpenPreview',false)` 可只测该方法，不写回当前模型。
-
-还有一个显式显示约定 `port-chains-by-signal`：当同一批独立链的两侧端口序号相反（`In1→Out4 … In4→Out1`）时，默认 `port-chains` 会拒绝，因为两列无法同时按编号从上到下。此时可以只平移输出**块**的上下位置，让每条线成为一条水平线，`Port` 编号和端点连接都不改。它必须单独调用（`Strategies="port-chains-by-signal"`），不与按编号显示的策略混用，也不用于选区或精修；质量门只有在交叉降到 0、全部为直线、输入端仍按编号且其它硬缺陷为 0 时才接受这种显示差异，并仍把输出端的逆序数计入报告，不抹成 0。
-
-自动布局稳定后，工具还会单独试一次局部拉直：把只有一个接收端的自由信号源对齐到该端口，或缩短越过所有端口后又折返的浅分支干线。分叉点优先落在最近目标列前 12 px，中段位置只在通道被挡时回退。比较对象是**已经选好的图**而非最初的乱图，交叉、折弯、硬缺陷、线长或面积变差都不接受。
-
-`feedback-lanes` 是另一个显式候选：把返回线段移到所有块下方的专用车道，前方干线和块位置都不动。它以**线段**为单位判断，所以“同一条 Delay 既回到 Sum、又输出到 Outport”的常见环路也能处理——只搬回环那条支线，向前那段保持原样；仍有子线的干线一律不动。它只改线折点，端口、连接和参数不变。自动组合里的同名处理仍然保守（只搬“整棵树都在源左侧”的纯反馈网），因为把更多线段搬进车道会在冻结模型上抬高交叉（climate 9→28）。
-
-默认自动布局会尝试让能唯一关联到块的注释跟随该块。保存重开会按文字重算注释框，因此用与块宽的水平重叠和“起点在块中线之上”判断关联；不把跨多块的标题强行绑定到某个块。综合布局还会独立检查成图中的文字遮挡。选区布局不移动注释。
-
-布局写回不再让 Simulink 重新路由失败的网络：按相对端口和分支关系匹配每个既有线段，先恢复块方向、位置，再按父子顺序写折点，最后在**当前图**复核。无法精确匹配时拒绝写入，而不是把预览的分数报作实际效果。
-
-## 排得不好时怎么报
-
-只想查当前画布的交叉，不重新排图，可以直接读取相交位置、两段线的端点和上游折点：
-
-```matlab
-[q, d] = simunanju.metrics.layoutMetrics(gcs);
-pairs = simunanju.metrics.crossingDetails(gcs, d);
-for k = 1:numel(pairs)
-    p = pairs(k);
-    fprintf('(%g, %g)  %s  ×  %s\n', p.xy, p.first.label, p.second.label);
-end
-```
-
-`d` 只在本次加载且图纸未编辑时有效。`pairs` 按不同信号树的实际线段对计数，同一坐标可能有多对相交。`first.path`、`second.path` 从根到相交支线逐段记录，不把其他旁支的终点算到这条支线上。`interface` 与内部线相互排斥；`returning` 表示下游包含位于源左侧的目标，`branched` 表示涉及分支网络，二者可重叠，也不等于环内自交。发送诊断前请检查端口名和模型名是否需要脱敏。
-
-```matlab
-simunanju.diagnose()      % 对当前系统跑一次，打印可整段复制的报告
-```
-
-诊断报告列出块数、线数、由 Bus/From/Goto 等虚拟块提供的输入数、各候选的实测数据与拒绝原因。发送前请检查模型名和路径是否需要脱敏。
-
-## 回归与门禁
-
-在仓库根目录用**独立的 R2023b 批处理进程**执行。不要在有未保存图纸的桌面会话里跑整套测试。
-
-```sh
-matlab -batch "addpath(pwd,'tests'); run_gate()"
-matlab -batch "addpath(pwd,'tests'); run_gate(string(tempname),'benchmark')"
-```
-
-第一条验证 12 个可测模型和 46 项回归，第二条只跑基准。测试用唯一命名的副本，不覆盖随包样例。基准目录共 13 个样例，纯注释图不参与测量，Debouncer 已有稳定候选输出。门禁以 `tests/layout_baseline.json` 中 2026-12-12 冻结的逐模型结果为准（保留当时的 `1.8.0-dev` 标记），不用中位数替代单模型判定：
-
-- 每个模型的重叠、穿块、非正交必须仍为 **0**；
-- 任何模型的缺陷成本不得比基线差超过 **2%**（防止用一个模型的收益换另一个模型的退步）；
-- 已达到"交叉不高于人工"的模型不得退回。
-
-单独复核精修效果（不替代自动布局门禁），在仓库根目录执行：
-
-```sh
-matlab -batch "addpath(pwd,'tests'); rows=bench_refine_quality(string(tempname));"
-```
-
-`bench_refine_quality` 对每张冻结样例生成一个默认自动布局结果。旧六项精修和当前默认精修各从同一文件重新加载；没有获胜候选时按输入计，不虚报改善。两个组合的已接受输出都核对实际写回、撤销、重做及原文件校验和。在命令窗口打印的全新目录中，`refine_comparison.json` 记录 `auto`、`previous`、`current` 三组度量；改变的样例另有自动布局后与当前精修后的画布。比较 11 张图，原精修 → 新精修总交叉 **35→29**、折弯 **202→194**、过近线长 **1,172→391 px**、自交环 **1→0**。总线长 57,160→57,219 px，包围盒面积合计 5,054,430→5,018,741 px²。相对人工原图的逐模型缺陷成本中位比值为 1.68×→1.50×；后者是**自动布局后再完整精修**，不是单次自动布局的成绩。
-
-质量基准还报告以下两项：
-
-- `numFarSplitPoints`：分支点离它要喂的**所有**目标端口都超过 80 px 的次数。人工图几乎全是 0，当前引擎在多数模型上仍有 1–2 个；它只作**软指标**（同分时更少者优先），因为原始乱图块挤在一起、这项天然为 0，拿它当"不许变差"的闸会把所有候选拒掉（实测会让 8 个模型无输出）。
-- `maxVerticalGap`：内容内部最高的横向空带。11 个冻结样例中人工图和工具输出的中位值均为 0；人工图最大 90 px。超过 40 px 的空带另外计数，不作硬门槛。
-
-### 功能验收：入口正例与真实模型分开统计
-
-| 验收组 | R2023b 结果 | 检查内容 |
+| 任务 | 入口 | 行为 |
 |---|---|---|
-| 完整门禁 | 11/11 冻结模型，46/46 回归 | 0 跳过、0 错误。综合布局的 21 个用例包含在第 46 项内。缺少旧工件时自动生成 24 通道模型和对照副本。 |
-| 注册动作正例 | 37/37 批处理，1/1 桌面 | 逐一调用注册动作。需要输入的动作使用确定参数；设置窗口另测打开、单例、取消、关闭及保存回调。 |
-| 补充专项 | 22/22 | 分支端口、信号删除、标签解析、跨层连接、总线拆分合并、历史、PDF 等。 |
-| 真实模型矩阵 | 169 通过，75 无操作，44 不适用，0 失败 | 12 张随包图 × 24 类操作，共 288 个场景。每个场景独立复制，不覆盖输入。 |
-| 跨命令桌面验收 | 2/2 | `sf_car` 和 `fuelsys` 通过真实菜单回调写回，返回命令行后再分别验证写回、撤销和重做。 |
+| 从当前画布完整整理 | 「一键综合布局」或 `Mode='complete'` | 原生自动布局 → 条件性联合端点 → 原生精修，阶段独立复核，最终只写回一次 |
+| 只做默认自动布局 | 「自动布局」或 `Mode='auto'` | 原生候选组合与多轮稳定性复核 |
+| 保留已有排布做局部精修 | 「精修布局（保留排布）」或 `Mode='refine'` | 走线、对齐、重叠和局部标签修复，默认限制位移 |
+| 只生成预览 | `simunanju.previewLayout` | 输入必须已保存且无未保存修改 |
+| 预览未保存图纸 | `simunanju.previewCurrentDiagram` | 在图形副本上计算，不替用户保存 |
+| 排列接口块 | 「排列端口块」 | 按端口编号和同侧位置处理 Inport/Outport |
 
-各组存在重复覆盖，不相加成一个“通过率”。`ok` 包括操作产生了预期结果及只读检查；`no-op` 表示没有产生有效改动；`n/a` 表示缺少所需结构或触发明确的前置限制。自动连线和 Goto/From 转线在这 12 张原图上都没有实际写入，另在 24 通道测试模型的专用图层上验证了写入和回放。正例不代表逐个手点了所有对话框。
+```matlab
+% 已保存、已加载、已停止仿真的模型，原生综合布局预览
+r = simunanju.previewLayout(gcs, ...
+    'Mode', 'complete', ...
+    'OutputDir', tempdir, ...
+    'OpenPreview', false);
+disp(r.strategy)
+disp(r.reason)
+disp(r.stages)
 
-```sh
-matlab -batch "addpath(pwd,'tests'); verify_release_actions(string(tempname));"
-matlab -batch "addpath(pwd,'tests'); run_release_checks(string(tempname));"
-matlab -batch "addpath(pwd,'tests'); r=test_actions_on_demos(string(tempname),12); assert(numel(r)==288 && ~any(strcmp({r.status},'fail')));"
+% 未保存或有未保存修改的图纸
+r2 = simunanju.previewCurrentDiagram(gcs, ...
+    'Mode', 'complete', ...
+    'OutputDir', tempdir, ...
+    'OpenPreview', false);
 ```
 
-在 MATLAB **桌面**单独运行 `addpath(pwd,'tests'); verify_release_actions(tempname,'layoutSettings');`，保存回调使用内存替身。实际偏好持久化可在独立的临时 `MATLAB_PREFDIR` 中另测 `test_layout_preferences('persistence')`，不要在用户正在保存设置的会话中执行。
+`previewLayout` 的 `Mode='complete'` 不接受自定义 `Strategies`。要只测某一个显式策略，可以使用 `Mode='auto'` 或 `Mode='refine'` 并传入 `Strategies`。`r.accepted` 表示存在可发布结果，`r.stability.verified` 表示该阶段的稳定性复核已结束，`r.stages` 给出综合布局各阶段是 `accepted`、`retained` 还是 `skipped`。
 
-矩阵将编辑前后、撤销后、重做后及普通写操作第二次撤销后的图层签名分别核对，连接、端口身份、受测层矩形或线段折点不符会记为失败。布局写操作还检查一次写回和一次撤销的历史深度。矩阵用原始图，布局基准则用刻意打乱的图，不能混用两组数字。输出分别为 `action_checks.json`、`release_checks.json`、`actions_on_demos.json`。
+### 撤销、写回与编辑器
 
-### 本版修复的编辑问题
+- 菜单动作默认只修改当前图层的内存图，不调用 `save_system` 保存用户模型。
+- 通过质量门的结果可选择 **撤销与设置 → 撤销 SimuNanju 编辑** 回退，重做入口恢复相同几何与线树。
+- 打开的画布在写入、回滚、撤销与重做期间临时关闭 Simulink 自动重布线，完成后恢复原设置，防止命令返回后编辑器再次改变画布。
+- 取消、输入在计算期间改变、预览校验和变化或所有阶段都未通过质量门时，不写回当前图。
 
-| 操作 | 修复后的行为 |
+### 库链接、接口与结构操作
+
+- 库链接实例作为普通块移动和调整尺寸，库文件、库定义和实例内部不进入布局或修改。当前作用域本身若是库链接块、掩码块、受保护块或引用子系统，布局拒绝执行。
+- Bus Selector 拆分、合并与元素删除保留端口身份、元素顺序、下游连接、信号日志和信号对象绑定。无法确认消费范围或存在重名歧义时在写入前停止。
+- Goto/From 转换按 Simulink 实际解析的发送端处理，不连带处理其他作用域的局部同名标签。
+- 跨层添加和删除信号会补齐或移除 Inport/Outport 并重接外部线。打散和合并子系统保留使能、触发、原子等执行边界，无法安全复制时停止。
+
+### 显式质量候选
+
+默认自动、精修和综合布局分别使用预定义候选集。以下策略可以显式传入 `Strategies` 进行单独验证，部分也会作为整层综合布局的候选运行。
+
+| 策略 | 作用 | 适用范围 |
+|---|---|---|
+| `sift` / `sift-ports` | 层内相邻交叉统计与端口行感知重插 | 显式整层排序研究 |
+| `port-chains` | 独立 Inport → 单输入单输出链 → Outport 同行排列 | 可与默认自动布局组合 |
+| `port-chains-by-signal` | 显式按信号连线顺序排输出块 | 单独调用，不混用其他排序策略 |
+| `classic-chain` | 小图保守分层 → 扇出干线 → 列间精修的备选轨迹 | 纳入默认自动布局候选组合 |
+| `virtual-flow` | 用同层唯一 Goto/From 与具名总线关系辅助排序 | 不创建物理信号线，不用于选区或精修 |
+| `feedback-lanes` | 为反馈网络选择底部、顶部与原路径 | 显式验证低交叉车道 |
+| `fan-two-sided` | 双侧扇出返回支路重建 | 整层、正交、有交叉且无重叠穿块 |
+| `fan-trunks` / `fan-trees` | 扇出干线与嵌套正交树重建 | 已进入默认精修组合 |
+| `quiet-channels` | 消除重合与近距离平行通道 | 整层精修，默认进入不超过 200 块的精修组合 |
+| `joint-terminals` | 单针脚源 / 接收块位置与路径联合比较 | 综合布局第二阶段，限 3–120 块 |
+| `pin-repair` | 局部修复 Goto/From 标签与短折线 | 自动、精修、综合布局的默认局部候选 |
+| `beam-route` | 有限宽度联合走线搜索 | 默认精修组合 |
+
+## 质量门与度量口径
+
+`layoutMetrics` 是当前统一的只读测量入口。写入与发布前，质量门会同时核对块重叠、穿块线段、非正交线段、交叉、折弯、过近线长、反馈自交、端口块位置与 Y 序、三叉分支、线长、面积、宽高和纵横比。块重叠、穿块和非正交是硬缺陷。
+
+以下字段属于当前实现的关键度量：
+
+| 字段 | 含义 |
 |---|---|
-| 拆分 Bus Selector、删除总线元素 | 撤销时按端口号和元素对应关系恢复，不把两个元素并到一个口，不重写派生名称。 |
-| Goto/From 转线 | 根据实际可见的发送端解析，保留其他作用域中同名的局部标签。 |
-| 引出输出、并行拆分 | 撤销不在原先空闲的端口上留下无来源或无目的端的短线。 |
-| 创建、打散、合并、移动和端口对齐 | 重放时核对受测图层的块位置和线段折点；拆分、合并时保留分支的目的端及信号属性。 |
-| 在可见编辑器中写回布局 | 暂停编辑器延迟重布线，完成后恢复原设置，避免命令返回后画布又被重新走线。 |
+| `numBlockOverlaps` | 同层块矩形重叠对数 |
+| `numLinesCrossingBlocks` | 穿过块内部的线段数 |
+| `numNonOrthogonalSegments` | 非水平、非竖直线段数 |
+| `numCrossings` | 不同信号树物理线段的画布交叉数，同树分支不互相计交叉 |
+| `numBends` | 信号树物理折点数 |
+| `totalTooSmallLineLineDistance` | 不同网络平行线段间距小于 `MinLineDistance`（默认 5 px）时的重合长度总和 |
+| `numSelfCrossingFeedbackLoops` | 实际源到目标路径形成的有向反馈环中发生环内交叉的环数。超过 120 块或超出搜索预算时为 `NaN`，表示未测量 |
+| `numTripleBranchings` | 三叉及以上分支点数 |
+| `totalLineLength` / `layoutArea` | 信号树物理线段总长与内容包围盒面积 |
+| `layoutWidth` / `layoutHeight` / `aspectRatio` | 内容包围盒尺寸与长宽比 |
 
-## 项目结构
+文字与普通注释目前使用块矩形、估算文本宽度和注释边界做净空代理，尚未对每个模型做渲染级字形或 OCR 检查。`measurementGate` 会把渲染文字、超出预算的反馈环和其他未测项标为 `UNVERIFIED`。因此本 README 中的“通过”指已测量的几何、语义、写回和稳定性条件全部满足，渲染文字与任意新模型的未知情况单独保留。
 
+`layoutMetrics` 的返回结果现在包含 `measurementStatus`、`hasUnmeasuredMetrics`、`measuredRenderedBoxes` 和 `unmeasuredReasons`。`measurementGate` 作为独立发布门禁使用，不会把未测量项当作 0。
+
+## 回归、对标与复现
+
+以下命令均在仓库根目录的独立 R2023b 批处理会话中执行，不要在含有未保存图纸的桌面会话里跑全量回归。
+
+```matlab
+% 全部注册回归
+addpath(pwd, 'tests');
+r = run_regressions(string(tempname));
+
+% 只跑留出集
+addpath(pwd, 'tests');
+test_holdout_models
+
+% 从冻结 MoRe 指标生成原生 SimuNanju complete 对比证据
+addpath(pwd, 'tests');
+compare_more_snj(fullfile(pwd, 'artifacts', 'native-complete-r2023b-local'), 'complete')
+
+% 只生成 Pareto 判定报告
+addpath(pwd, 'tests');
+check_more_pareto(fullfile(pwd, 'artifacts', 'native-complete-r2023b-local'))
 ```
+
+当前注册表包含 58 项回归，覆盖：
+
+- 布局：`test_layout_modes_r2023b`、`test_general_models`、`test_holdout_models`、`test_refine_layout`、`test_oriented_layout`、`test_channel_lanes`、`test_fan_trunks`、`test_beam_route_search`、`test_rebuild_fanout_trees`、`test_compact_outer_lanes`、`test_port_grid_rows`、`test_control_graph`、`test_generic_refinements`、`test_joint_terminals`、`test_quiet_channels`、`test_two_sided_fans`、`test_pin_repair`、`CompleteLayoutTest` 等。
+- 质量契约：`test_metric_gate`、`test_line_conflict_report`、`test_unmeasured_metrics_gate`、`test_more_pareto`、`test_more_compare_contract`。
+- 编辑能力：接口、跨层信号、总线拆分合并、子系统拆分合并、Goto/From、自动连线、命名传播、状态机签名、比较与标签、撤销/重做。
+- 对标基础设施：`compare_more_snj`、`check_more_pareto`、`export_readme_pareto.py`、`export_readme_figures.m`。
+
+完整 R2023b 独立批处理回归共 **58/58 通过，0 skipped，0 errors**，逐项测试、耗时与说明见 [regression-summary.json](docs/evidence/regression-summary.json)。覆盖范围包括：
+
+- 原生布局链与泛化模型：`test_layout_modes_r2023b`、`test_general_models`、`test_holdout_models`、`test_beam_route_search`、`test_rebuild_fanout_trees`、`test_compact_outer_lanes`、`test_port_grid_rows`、`test_control_graph`、`test_generic_refinements`。
+- 写回、撤销/重做与综合布局：`test_apply_geometry`、`test_linked_block_layout`、`test_pin_repair`、`test_two_sided_fans`、`test_joint_terminals`、`test_quiet_channels`、`CompleteLayoutTest` 21/21。
+- 质量契约、编辑能力与对标基础设施：`test_metric_gate`、`test_line_conflict_report`、`test_unmeasured_metrics_gate`、`test_more_pareto`、`test_more_compare_contract` 及全部菜单/接口/路由/系统操作回归。
+- `test_more_backend` 是授权期可选 MoRe 后端接口的兼容测试，已在本轮单独隔离运行和完整回归中通过。默认 `previewLayout`、`AutoLayout`、`RefineLayout`、`CompleteLayout` 完全不调用 MoRe，也不依赖 MoRe 许可证；该测试仅冻结显式开发期接口，不参与原生默认布局。
+- `test_quiet_channels` 既验证定向 `quiet-channels` 候选，也验证当种子自动布局仍存在可测近线长、定向车道模式不适用时，默认 Refine 组合必须把目标缺陷清零，并验证写回与撤销/重做。
+
+## 质量边界与发布状态
+
+1. **验证环境**：六模型对标、19 个非空外部布局、2 个空壳 `equal` 记录和全部 58 项回归均在目标 R2023b 环境完成，输入哈希、seed、指标定义和保存重开记录已落盘。
+2. **质量结论范围**：六模型对标和三组外部留出集的实测表明，当前原生求解器在同一输入下逐模型不劣于冻结的 MoRe 5.13 基线，并在有非空布局的样本上全部 `dominates`。有限样本不能外推为任意 Simulink 图的数学全局最优保证，具体使用时应保留输入、版本、种子、指标口径和保存重开证据。
+3. **可选求解器**：`globalRowSolve` 的整数联合求解需要 MATLAB Optimization Toolbox 的 `intlinprog`。缺少该工具箱时自动回退到纯 MATLAB 的保序、行序与端口对齐路径；该回退路径未单独标为六模型同等质量证据。
+4. **渲染文字与注释**：当前没有对每个标签做字体渲染级遮挡检测。配图已人工检查真实画布，自动门禁仍以估算代理和未测量状态报告为准。
+5. **规模预算**：长边 dummy 默认 2,048，联合行求解限定在 80 个展开节点、160 条展开边以内，`beamRouteSearch` 默认 `BeamWidth=64`、`MaxRoutes=96`。大图超出预算时使用确定性回退或保留输入。
+6. **MoRe 后端**：`simunanju.previewMoreLayout` 仅用于有许可证时的开发期对照。默认 `previewLayout`、`AutoLayout`、`RefineLayout` 和 `CompleteLayout` 均不调用 MoRe，也不读取冻结参考 JSON 来生成布局。
+7. **发布状态**：v1.11.0 已完成独立审查、提交、GitHub Release、README/配图同步和本地 `SimuNanju-1.11.0` 干净安装入口验证；证据见 [regression-summary.json](docs/evidence/regression-summary.json)、[independent-review.json](docs/evidence/independent-review.json) 和 [install-verification.json](docs/evidence/install-verification.json)。
+
+## 菜单与项目结构
+
+![SimuNanju 菜单结构](docs/images/menu-structure.svg)
+
+*图 4 · 菜单结构示意图，由注册表的 38 个入口和 7 个子菜单生成。菜单是否可用取决于当前选择、仿真状态和锁定状态。*
+
+| 子菜单 | 入口 |
+|---|---|
+| 排布与走线 | 自动布局、排列端口块、精修布局（保留排布）、一键综合布局、从块拉直线、按目标端口对齐、按源端口对齐、按图标文本匹配块尺寸 |
+| 信号连接 | 按端口名自动连线、跨层添加信号、从上层引入输入、向上层引出输出、向前/向后删除信号、Goto/From 转真实连线 |
+| 总线 | 创建总线、在所选信号下方拆分总线选择器、按目的地块拆分总线选择器、合并总线选择器 |
+| 子系统与层次 | 创建、打散、拆分、合并子系统，向上/向下移动块 |
+| 接口与命名 | 移动接口端口、创建 InMap、信号/端口前向改名 |
+| 分析与报告 | 高亮所有来源、跳到使用点、跳到源、按名称查找信号、生成子系统签名 PDF、生成有效关系 PDF、清除高亮 |
+| 撤销与设置 | 撤销 SimuNanju 编辑、重做 SimuNanju 编辑、布局选项 |
+
+```text
 simunanju/
-├── +simunanju/           # MATLAB 包（核心代码）
-│   ├── +actions/         # 动作实现、registry（38 个入口）与 menuGroups
-│   ├── +layout/          # 布局引擎（分层、通道、扇出干线、路由）
-│   ├── +metrics/         # 质量指标与门禁
-│   ├── +ops/             # 操作层（可逆编辑）
-│   ├── +analysis/        # 只读分析（遍历、PDF）
-│   ├── +undo/            # 撤销栈
-│   ├── Context.m         # 动作上下文
-│   ├── dispatch.m        # 菜单分发
-│   ├── previewLayout.m   # 布局预览入口
-│   └── ...
-├── tests/                # 回归、专项、真实模型矩阵及验收夹具
-├── scripts/              # 配图导出、菜单结构生成、窗口定位
-├── assets/               # LOGO、TargetLink 说明
-├── docs/images/          # README 配图（真实渲染）
-├── sl_customization.m    # Simulink 菜单注册
-├── SPEC.md               # 功能规格与适用范围
-├── CHANGELOG.md          # 变更日志
-└── README.md             # 本文件
+├── +simunanju/
+│   ├── +actions/         # 38 个菜单入口与菜单分组
+│   ├── +layout/          # 层序、联合行求解、列压缩、走线、扇出、选区和修复
+│   ├── +metrics/         # 布局指标、质量门、qualityEnvelope、measurementGate
+│   ├── +ops/             # 可逆结构编辑、线树捕获与恢复
+│   ├── +analysis/        # 只读分析、PDF 报告
+│   ├── +undo/            # 按图层隔离的撤销/重做栈
+│   ├── previewLayout.m
+│   ├── previewCurrentDiagram.m
+│   └── previewMoreLayout.m
+├── tests/                # 回归、专项、留出集、MoRe 证据合同
+├── scripts/              # 配图、菜单图、发布与验收入口
+├── artifacts/            # 本地运行证据（.gitignore 忽略，不随发布包分发）
+├── docs/evidence/        # 公开的基准、回归摘要、独立审查与安装验证
+├── docs/images/          # README 配图与 figures.json
+├── +simunanju/+layout/globalRowSolve.m
+├── +simunanju/+layout/rebuildFanoutTrees.m
+├── +simunanju/+layout/beamRouteSearch.m
+├── SPEC.md
+├── CHANGELOG.md
+├── PLAN.md
+├── REPORT.md
+└── README.md
 ```
 
-## 技术要点
+## 变更日志与许可
 
-- **语义签名**：块/端口/线/Stateflow/MATLAB Function 指纹，保证布局不改拓扑
-- **质量门**：保护重叠、穿块、非正交、端口序和分支，交叉不得增加。无块重叠输入可以在穿块严格下降且交叉不增加时，用受限新增折弯换取正交化，所有情况都要求加权成本下降。
-- **整图快照撤销**：破坏性操作用端口+线+Goto/From+Bus 参数快照恢复
-- **发布前复核**：各阶段分别检查所用候选集的稳定性，并复验语义与样式；综合布局按固定顺序执行，不反复重跑整套流程
+当前版本与变更记录见 [CHANGELOG.md](CHANGELOG.md)。总体方案与当前质量路线见 [PLAN.md](PLAN.md)，MoRe 公开行为与实测边界见 [REPORT.md](REPORT.md)，逐动作功能和前提见 [SPEC.md](SPEC.md)。
 
-## 大图仿真与耗时
-
-在独立的 Windows R2023b 进程中运行下面的命令。测试生成一个 24 通道闭环模型，分别仿真源文件和重新打开的综合布局副本。它不依赖开发机的历史 SLX。
-
-```sh
-matlab -batch "addpath(pwd,'tests'); e=run_complex_preview_test(string(tempname),24,false,string(''),'complete');"
-```
-
-模型共 300 块，操作层 `Tracking/ChannelBank` 有 148 块。对比 129 个采样时刻的 24 路输出和首尾两路内部探针，共 **3,354 个标量值，最大绝对误差 0**。这是该输入的仿真结果，不代表所有用户模型都做过等价验证。
-
-| 画布 | 重叠 | 穿块 | 非正交 | 交叉 | 折弯 |
-|---|---:|---:|---:|---:|---:|
-| 输入 | 6 | 72 | 216 | 799 | 260 |
-| 默认自动布局 | 0 | 0 | 0 | 262 | 406 |
-| 一键综合布局 | 0 | 0 | 0 | 208 | 374 |
-
-综合布局的预览阶段实测 85.73 秒，包含保存重开与复核，不含仿真和导图。交叉减少，但正交化比原输入多出 114 个折弯。该图超过端点联合搜索的 120 块预算。同一份输入另作版本对照：1.7.0 默认自动布局为 266 交叉和 406 折弯，1.8.0 默认自动布局为 262 和 406。仅运行保留旧线的通道候选会把交叉从 799 增到 948，因此质量门拒绝它。
-
-另在已打开的空调、燃油和飞控示例副本上，分别对 18、19、14 个可达块执行 4 次「高亮所有来源」和「清除高亮」。高亮耗时 0.55–1.29 秒，清除 0.54–0.92 秒。此处不含加载模型。两次干净批处理首个高亮正例（含夹具加载和校验）分别为 62.4 和 70.5 秒，不能据此估算已打开图层的交互延迟。所有计时均为本机观测，不作性能承诺。
-
-## 显式 MoRe 高质量后端
-
-在已安装并授权 MES MoRe 5.13 的 R2023b 环境中，可以显式调用 `simunanju.previewMoreLayout`。该入口在私有副本上调用官方 `mes.more.api.autoLayout`，随后执行语义、源到目标关系、注释、硬缺陷、保存重开和指标校验。它不会替换默认 SimuNanju 自动布局，也不会自动调用 MoRe。
-
-R2023b seed-7 同输入六模型后端矩阵已通过。
-
-| 模型 | 交叉 | 折弯 | 过近线长 | 总线长 | 面积 |
-|---|---:|---:|---:|---:|---:|
-| `fuelsys` | 3 | 31 | 0 | 7006 | 723240 |
-| `f14` | 5 | 18 | 0 | 4542 | 438720 |
-| `sf_car` | 7 | 18 | 0 | 4171 | 264888 |
-| `sf_climate_control` | 12 | 26 | 0 | 6665 | 496400 |
-| `vdp` | 0 | 9 | 0 | 2908 | 164052 |
-| `radar_eml` | 0 | 2 | 0 | 895 | 151200 |
-
-MoRe 可能重新分割 Simulink line tree。无法精确映射到原线树时，结果只作为已验证预览，不强行写回旧线树。
-
-## 许可
-
-私有仓库，内部使用。示例模型及其图中标识归各自权利人所有。
-
----
-
-## 变更日志
-
-见 [CHANGELOG.md](CHANGELOG.md)。
+私有仓库，内部使用。示例模型及其图中的标识归各自权利人所有。

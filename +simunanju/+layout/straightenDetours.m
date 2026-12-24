@@ -11,17 +11,39 @@ for i=1:numel(ls)
     p=p([true;any(diff(p,1,1)~=0,2)],:);
     if size(p,1)<3,continue;end
     s=get_param(h,'SrcPortHandle'); d=get_param(h,'DstPortHandle');
-    if ~isscalar(s)||~isscalar(d)||s<=0||d<=0,continue;end
+    if isempty(s)||any(s<=0)
+        root=h; while true
+            parent=get_param(root,'LineParent');
+            if isempty(parent)||parent==-1, break; end
+            root=parent;
+        end
+        s=get_param(root,'SrcPortHandle');
+    end
+    if isempty(s)||~isscalar(s)||s<=0,continue;end
+    d=d(d>0);
+    if ~isscalar(d)||d<=0,continue;end
     sb=get_param(s,'Parent'); db=get_param(d,'Parent');
-    if ~strcmp(get_param(sb,'Orientation'),'right')||~strcmp(get_param(db,'Orientation'),'right'),continue;end
-    a=p(1,:); b=p(end,:); if b(1)-a(1)<8,continue;end
+    rightFacing=strcmp(get_param(sb,'Orientation'),'right') && ...
+        strcmp(get_param(db,'Orientation'),'right');
+    a=p(1,:); b=p(end,:);
     boxes=rect(~strcmp(bs,sb)&~strcmp(bs,db),:); best=[]; bestClear=-inf;
-    if a(2)==b(2)
+    if abs(a(2)-b(2))<=0.5
         % Do not let the length threshold hide a short same-row dog-leg.
         % This is the common case after a block is moved by hand by only a few
         % pixels: the shortest legal route is a single horizontal segment.
         if ~hits([a;b],boxes),best=[a;b];end
+    elseif abs(a(1)-b(1))<=0.5
+        % A vertical return/control branch can likewise have a tiny sideways
+        % dog-leg around Simulink's port stub. Straighten it when both real
+        % wire tips already share x, regardless of their graphical facing.
+        if abs(a(2)-b(2))>=8 && ~hits([a;b],boxes)
+            % Keep paired waypoints at both tips. Simulink otherwise repairs a
+            % bare two-point vertical segment by inserting a port-stub waypoint
+            % and turning it into a diagonal.
+            best=[a;a;b;b];
+        end
     else
+        if ~rightFacing || b(1)-a(1)<8, continue; end
         oldLength=sum(hypot(diff(p(:,1)),diff(p(:,2)))); shortest=sum(abs(b-a));
         % Keep the old conservative threshold for non-horizontal detours.
         if oldLength<shortest+25,continue;end

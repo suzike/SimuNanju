@@ -8,7 +8,8 @@ arguments
     r (1,1) struct
     ctx = []
 end
-report=struct('movedBlocks',0,'copiedNets',0,'skippedNets',0,'routedFallback',0,'undo',false,'reason','');
+report=struct('movedBlocks',0,'copiedNets',0,'skippedNets',0,'routedFallback',0, ...
+    'lineTreeRegrouped',false,'undo',false,'reason','');
 assert(isfield(r,'accepted') && r.accepted,'simunanju:apply:NotAccepted','没有通过门禁的布局，不写回。');
 if ~isempty(ctx) && ctx.DryRun, report.reason='试运行：未写入模型或历史'; return; end
 assert(isfield(r,'file') && isfile(r.file),'simunanju:apply:NoFile','已验收的布局文件不存在。');
@@ -65,7 +66,20 @@ if isfield(r,'liveNotes')
 end
 off=[0 0]; if dirtyCopy, off=double(reshape(r.cloneBlockOffset,1,2)); end
 [hw,before]=capture(live,[0 0]); [cw,goal]=capture(copy,off);
-assert(isequaln(hw.keys,cw.keys),'simunanju:apply:Topology','无法逐段一一匹配线树、块、输出或注释；保留当前图。');
+assert(isequaln(hw.keys.blocks,cw.keys.blocks) && ...
+    isequaln(hw.keys.portCounts,cw.keys.portCounts) && ...
+    isequaln(hw.keys.notes,cw.keys.notes), ...
+    'simunanju:apply:Topology','块、端口或注释无法一一匹配；保留当前图。');
+topologyChanged=~isequaln(hw.keys.lines,cw.keys.lines);
+if topologyChanged
+    assert(~(isfield(r,'restricted') && r.restricted),'simunanju:apply:Selection', ...
+        '选区布局不能改变选区外线树拓扑。');
+    assert(~dirtyCopy || ~any(off),'simunanju:apply:Topology', ...
+        '内存图预览的偏移坐标尚不支持拓扑重建。');
+    liveWiring=simunanju.ops.captureWiringState(live);
+    goalWiring=rebaseWiring(simunanju.ops.captureWiringState(copy),copy,live,off);
+    report.lineTreeRegrouped=true;
+end
 metrics=simunanju.metrics.layoutMetrics(copy); metrics.system=live;
 if isfield(r,'metrics')
     agreed=r.metrics; agreed.system=live;
@@ -89,8 +103,18 @@ report.copiedNets=hw.roots;
 dirty=get_param(root,'Dirty');
 routeGuard=holdEditorRouting(live); %#ok<NASGU>
 try
-    writeFrame(hw,goal);
-    assertFrame(live,hw,goal);
+    if topologyChanged
+        clearScopeLines(live);
+        writeBlockFrame(hw,goal);
+        % Orientation decides which side owns each pin. Apply the target
+        % orientation and rows before recreating lines; otherwise a mirrored
+        % block reports its endpoint on the opposite side during add_line.
+        simunanju.ops.restoreWiringState(goalWiring);
+        assertTopologyFrame(live,hw,goal,goalWiring);
+    else
+        writeFrame(hw,goal);
+        assertFrame(live,hw,goal);
+    end
     actual=simunanju.metrics.layoutMetrics(live);
     if ~isempty(fixed)
         assert(isequaln(fixed,simunanju.layout.selectionGuard(live,r.eligibleBlocks)), ...
@@ -102,12 +126,22 @@ try
         action='自动布局';
         if isfield(r,'mode') && strcmp(r.mode,'refine'), action='精修布局'; end
         if isfield(r,'mode') && strcmp(r.mode,'complete'), action='一键综合布局'; end
-        ctx.push(sprintf('%s（%s）',action,r.strategy), ...
-            @() replay(live,hw,goal,before), @() replay(live,hw,before,goal));
+        if topologyChanged
+            ctx.push(sprintf('%s（%s）',action,r.strategy), ...
+                @() replayTopology(live,liveWiring,hw,before), ...
+                @() replayTopology(live,goalWiring,hw,goal));
+        else
+            ctx.push(sprintf('%s（%s）',action,r.strategy), ...
+                @() replay(live,hw,goal,before), @() replay(live,hw,before,goal));
+        end
         report.undo=true;
     end
 catch ME
-    rollback(live,hw,before,dirty,ME);
+    if topologyChanged
+        rollbackTopology(live,liveWiring,hw,before,dirty,ME);
+    else
+        rollback(live,hw,before,dirty,ME);
+    end
 end
 report.reason=sprintf('已写回 %d 个块、%d 条网络；画布几何已与已验收结果逐段核对',report.movedBlocks,report.copiedNets);
 end
@@ -182,6 +216,11 @@ v=get_param(h(:),key); if ~iscell(v), v={v}; end; v=v(:);
 end
 
 function writeFrame(hw,f)
+writeBlockFrame(hw,f);
+for k=reshape(hw.trunkFirst,1,[]), setIfDifferent(hw.lines(k),'Points',f.points{k}); end
+end
+
+function writeBlockFrame(hw,f)
 for k=1:numel(hw.blocks)
     b=hw.blocks(k);
     setIfDifferent(b,'Orientation',f.orientation{k});
@@ -192,7 +231,6 @@ for k=1:numel(hw.ports), setIfDifferent(hw.ports(k),'ShowPropagatedSignals',f.pr
 for k=1:numel(hw.notes)
     a=get_param(hw.notes(k),'Object'); if ~isequal(double(a.Position),f.notes{k}), a.Position=f.notes{k}; end
 end
-for k=reshape(hw.trunkFirst,1,[]), setIfDifferent(hw.lines(k),'Points',f.points{k}); end
 end
 
 function setIfDifferent(h,key,v)
@@ -238,6 +276,107 @@ catch restoreError
     throw(addCause(addCause(err,ME),restoreError));
 end
 rethrow(ME);
+end
+
+function state=rebaseWiring(state,oldScope,newScope,off)
+% A preview lives under a private model name. Rewrite endpoint keys onto the
+% live model so the existing exact wiring snapshot can replay nested trees.
+state.scope=newScope;
+state.blocks=cellfun(@(p)rebasePath(p,oldScope,newScope),state.blocks,'UniformOutput',false);
+if ~isempty(state.pos)
+    state.pos=state.pos-repmat([off off],size(state.pos,1),1);
+end
+for k=1:numel(state.nets)
+    net=state.nets{k};
+    net.source=rebasePath(net.source,oldScope,newScope);
+    net.traces=rebaseTrace(net.traces,oldScope,newScope,off);
+    state.nets{k}=net;
+end
+ids=strings(numel(state.nets),1);
+for k=1:numel(state.nets)
+    ids(k)=string(jsonencode({state.nets{k}.source,state.nets{k}.port}));
+end
+[state.ids,ix]=sort(ids); state.nets=state.nets(ix);
+end
+
+function [tr,keys]=rebaseTrace(tr,oldScope,newScope,off)
+tr.points=tr.points-repmat(off,size(tr.points,1),1);
+if isfield(tr,'dest')
+    tr.dest=rebasePath(tr.dest,oldScope,newScope);
+end
+if isempty(tr.children)
+    keys=string(jsonencode({tr.dest,tr.kind,tr.number}));
+else
+    keys=strings(0,1);
+    for k=1:numel(tr.children)
+        [tr.children{k},keysChild]=rebaseTrace(tr.children{k},oldScope,newScope,off);
+        keys=[keys(:); keysChild(:)]; %#ok<AGROW>
+    end
+end
+keys=sort(keys(:));
+tr.key=string(jsonencode(cellstr(keys)));
+end
+
+function q=rebasePath(q,oldScope,newScope)
+q=char(q);
+if strcmp(q,oldScope), q=newScope;
+elseif startsWith(q,[oldScope '/']), q=[newScope q(numel(oldScope)+1:end)];
+end
+end
+
+function assertTopologyFrame(scope,hw,want,wiring)
+cur=simunanju.ops.captureWiringState(scope);
+assert(isequaln(cur,wiring),'simunanju:apply:Readback', ...
+    '重建后的线树拓扑、折点或元数据未精确复现目标状态。');
+[now,got]=capture(scope,[0 0]);
+assert(isequaln(now.keys.blocks,hw.keys.blocks) && ...
+    isequaln(now.keys.portCounts,hw.keys.portCounts) && ...
+    isequaln(now.keys.notes,hw.keys.notes), ...
+    'simunanju:apply:Readback','块、端口或注释顺序发生变化。');
+assert(isequaln(got.orientation,want.orientation) && isequaln(got.pos,want.pos) && ...
+    isequaln(got.bg,want.bg) && isequaln(got.fg,want.fg) && ...
+    isequaln(got.propagated,want.propagated) && isequaln(got.notes,want.notes), ...
+    'simunanju:apply:Readback','块样式、位置或注释未精确复现目标状态。');
+end
+
+function replayTopology(scope,targetWiring,hw,targetFrame)
+assertWritable(scope); dirty=get_param(bdroot(scope),'Dirty');
+curWiring=simunanju.ops.captureWiringState(scope);
+[~,curFrame]=capture(scope,[0 0]);
+routeGuard=holdEditorRouting(scope); %#ok<NASGU>
+try
+    clearScopeLines(scope);
+    writeBlockFrame(hw,targetFrame);
+    simunanju.ops.restoreWiringState(targetWiring);
+    assertTopologyFrame(scope,hw,targetFrame,targetWiring);
+catch ME
+    rollbackTopology(scope,curWiring,hw,curFrame,dirty,ME);
+end
+end
+
+function rollbackTopology(scope,wiring,hw,frame,dirty,ME)
+try
+    clearScopeLines(scope);
+    writeBlockFrame(hw,frame);
+    simunanju.ops.restoreWiringState(wiring);
+    assertTopologyFrame(scope,hw,frame,wiring);
+    set_param(bdroot(scope),'Dirty',dirty);
+catch restoreError
+    err=MException('simunanju:apply:Rollback', ...
+        '拓扑写回失败，且回滚未能验证；请不要保存，先检查当前图。写回：%s；回滚：%s', ...
+        ME.message,restoreError.message);
+    throw(addCause(addCause(err,ME),restoreError));
+end
+rethrow(ME);
+end
+
+function clearScopeLines(scope)
+roots=get_param(scope,'Lines');
+if isempty(roots), return; end
+handles=reshape([roots.Handle],[],1);
+for k=1:numel(handles)
+    if ishandle(handles(k)), delete_line(handles(k)); end
+end
 end
 
 function assertWritable(scope)

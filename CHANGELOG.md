@@ -1,3 +1,40 @@
+## [1.11.0] - 2026-12-24
+
+### Added — 原生布局求解链
+- 统一读取真实端口方向与偏移，新增 `withPortBlocks`、`portGeometry` 与 `globalRowSolve`，联合优化块顶坐标、端口行对齐、折弯、长边、可选扇出同侧约束与 5 px 端口网格。
+- 长边展开后支持平衡层、冲突供线拆分、局部行序搜索、列压缩与交错正交通道。
+- 新增 `compactColumns`、`splitIncompatibleFeeders`、`staggeredRoutes`、`alignRowComponents` 与 `snapRoute`，把坐标分配与通道选择拆成可验证的通用子问题。
+- 新增 `rebuildFanoutTrees` 与增强的 `routeFanTrunks`，把扁平多叉扇出重组为嵌套正交干线，同时保留源、目标、分支和全部信号元数据。
+- 新增 `beamRouteSearch` 有限宽度联合走线搜索。默认 `BeamWidth=64`、`MaxRoutes=96`，固定端点、分支和块几何，只接受硬缺陷与主要质量指标不退化且有严格收益的方案。
+- 新增 `compactOuterLanes`、`separateCloseParallels`、`positionSideFacingLeaves` 与 `packIsolatedBlocks`：内收外侧绕线、无退化分离小于 5 px 的近平行线、按真实端口侧放置镜像源/汇、对无连线块提供面积/周长双目标二维装箱。
+- `buildGraph` 把 Enable、Trigger、Reset、IfAction、State、Event 与物理连接端口纳入布局视图；`normalizeOrientation` 支持掩码与可写库链接子系统的标准图形镜像。
+- 小图通用候选新增 `branch-delayed`、`feedback-fold`、`cycle-aware`，分别处理延迟分支、状态反馈环和异向二元控制环；超过 12 个节点的模型跳过，避免组合预算拖慢大图。
+- `fitPortHeights` 只向更粗端口节距增长，并在 Simulink 量化后回收保持命中端口行对齐的最小块高。
+- `rankingKey` 联合平衡交叉/折弯相对负担、实际计数与线长/面积/宽高紧凑度，避免为少量折弯牺牲成倍面积或高度；路由/精修质量门不得增加过近线长。求解器不按模型名分支。
+- 新增小图 `classic-chain` 保守候选轨迹，保留经典列序、扇出干线与列间精修的独立局部解，并由同一质量门与主求解链比较。
+- `applyLayoutInPlace`、`captureWiringState` 与 `restoreWiringState` 支持语义等价线树重组。写回、单次撤销、单次重做和保存重开均对完整端点、折点和线属性做逐段核对。
+
+### Added — 对标证据与文档
+- R2023b seed-7 冻结六模型最终证据为 `PASS_NATIVE_PARETO`，6/6 `dominates`；全部硬缺陷为 0，并通过写回、一次撤销/重做、保存重开、语义/线树等价、端口顺序、分支余额和截图检查。公开证据见 `docs/evidence/native-more-pareto.json` 与 `pareto_report.json`。
+- 三组外部留出模型共 19 个非空布局全部 `dominates`，两个无信号线且输入本无缺陷的空壳按 `equal` 记录；公开报告见 `docs/evidence/report-generator-extra6.json`、`holdout-set1.json`、`holdout-set2.json`。
+- 新增 `test_control_graph` 与 `test_generic_refinements`，全量回归注册表增至 58 项；`test_holdout_models`（seed 11）与 `test_general_models`（seed 7）继续覆盖不同拓扑。
+- 新增 `compare_more_snj`、`check_more_pareto`、`test_more_pareto`、`test_more_compare_contract` 与 `test_line_conflict_report`，明确区分冻结对手基线、原生执行证据和未测量项。
+- README、PLAN、REPORT、SPEC、CHANGELOG 与全部六模型真实前后画布同步；新增公开证据目录 `docs/evidence`、六模型合计 SVG 与 12 张真实 R2023b PNG。
+- `PLAN.md`、`REPORT.md`、`SPEC.md` 同步到当前原生链路、实测结果与质量边界。
+
+### Fixed — 回归与边界
+- `pin-repair` 检测到真实 Goto/From 位移后保持局部修复语义，后续稳定性确认与综合布局阶段不再让整层候选覆盖固定块。
+- 选区自动布局改回刚性列与显式吸附净空，避免 Simulink 引脚网格吸附造成块碰撞。
+- 库链接实例回归的初始坐标避开紧凑布局的坐标巧合，仍验证实例实际参与布局且库定义不变。
+- `layeredLayout` 对无有效前向边的纯图表/空壳层返回确定拓扑序，不再访问第 0 个节点；`withPortBlocks` 正确扩展控制端口布局数组。
+- 路由/精修门禁保护过近线长；`sf_car` 新增的 40 px 平行近线由 `separateCloseParallels` 降为 0，线长进一步下降。
+- 更新过时的双侧扇出、静默通道默认组合、综合布局阶段状态与线树重组回归断言；`test_quiet_channels` 验证定向车道候选无操作时默认 Refine 组合仍消除可测近线缺陷并完成写回/撤销检查。
+
+### Verification status
+- R2023b 最终冻结六模型证据、三组外部模型证据与全量回归记录已落盘；全量回归 58/58 通过，0 skipped、0 errors，详细结果见 `docs/evidence/regression-summary.json` 与 README。
+- 独立审查、GitHub v1.11.0 Release、`SimuNanju-1.11.0` 本地干净安装和安装入口验证已完成，证据见 `docs/evidence/independent-review.json` 与 `docs/evidence/install-verification.json`。
+- 以上实测结论只对冻结输入、R2023b 环境、seed 和 manifest 记录的口径成立。
+
 ## [1.10.0] - 2026-12-23
 
 ### Added — 显式 MoRe 高质量后端

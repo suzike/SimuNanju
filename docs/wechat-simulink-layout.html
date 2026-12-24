@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>SimuNanju 1.11.0 原生布局质量更新</title>
+  <style>
+    :root { --ink:#152536; --muted:#52677a; --blue:#1f6feb; --line:#d7e0e8; --bg:#f5f8fb; }
+    * { box-sizing:border-box; }
+    body { margin:0; color:var(--ink); background:var(--bg); font:16px/1.75 "Microsoft YaHei","Segoe UI",sans-serif; }
+    main { max-width:980px; margin:36px auto; padding:44px 52px; background:#fff; border:1px solid var(--line); border-radius:16px; }
+    h1 { margin:0 0 8px; font-size:34px; line-height:1.25; letter-spacing:-.5px; }
+    h2 { margin:34px 0 12px; padding-bottom:6px; border-bottom:2px solid var(--line); font-size:22px; }
+    p { margin:10px 0; }
+    .sub { color:var(--muted); margin-bottom:26px; }
+    .hero { display:grid; grid-template-columns:repeat(4,1fr); gap:12px; margin:24px 0; }
+    .card { padding:16px; background:#f0f6ff; border:1px solid #cfe0ff; border-radius:12px; }
+    .card b { display:block; color:var(--blue); font-size:26px; line-height:1.2; }
+    .card span { color:var(--muted); font-size:13px; }
+    table { width:100%; border-collapse:collapse; margin:14px 0; font-size:14px; }
+    th,td { padding:8px 9px; border-bottom:1px solid var(--line); text-align:right; }
+    th:first-child,td:first-child { text-align:left; }
+    th { background:#f7f9fc; color:var(--muted); font-weight:600; }
+    code { padding:2px 5px; background:#eef3f7; border-radius:4px; font-family:Consolas,monospace; font-size:.92em; }
+    a { color:var(--blue); text-decoration:none; }
+    .note { padding:14px 16px; background:#fff8e8; border-left:4px solid #d69e2e; border-radius:8px; }
+    footer { margin-top:34px; padding-top:14px; border-top:1px solid var(--line); color:var(--muted); font-size:13px; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>SimuNanju 1.11.0<br>原生布局执行质量更新</h1>
+  <p class="sub">MATLAB/Simulink R2023b · MoRe 5.13 开发期同输入对照 · 2026-12-24</p>
+
+  <div class="hero">
+    <div class="card"><b>6 / 6</b><span>冻结模型原生 Pareto dominates</span></div>
+    <div class="card"><b>19 / 19</b><span>非空外部留出布局 dominates</span></div>
+    <div class="card"><b>0</b><span>冻结输出硬缺陷与过近线长</span></div>
+    <div class="card"><b>100%</b><span>默认路径原生、无 MoRe 后端</span></div>
+  </div>
+
+  <h2>结果概览</h2>
+  <p>冻结六模型在 seed 7 的同一打乱输入副本上分别运行 MoRe <code>mes.more.api.autoLayout</code> 与 SimuNanju 原生 <code>Mode='complete'</code>，保存重开后测量。每一行均为 MoRe → SimuNanju。</p>
+  <table>
+    <thead><tr><th>模型</th><th>交叉</th><th>折弯</th><th>近线长</th><th>总线长</th><th>面积</th></tr></thead>
+    <tbody>
+      <tr><td>slrgex_fuelsys</td><td>3→3</td><td>31→19</td><td>0→0</td><td>7,356→3,806</td><td>764,240→290,820</td></tr>
+      <tr><td>slrgex_f14</td><td>5→3</td><td>18→16</td><td>0→0</td><td>4,542→2,744</td><td>438,720→181,435</td></tr>
+      <tr><td>slrgex_sf_car</td><td>7→4</td><td>18→15</td><td>0→0</td><td>4,171→2,427</td><td>264,888→113,680</td></tr>
+      <tr><td>slrgex_sf_climate_control</td><td>12→7</td><td>26→25</td><td>0→0</td><td>6,665→5,556</td><td>496,400→250,825</td></tr>
+      <tr><td>slrgex_vdp</td><td>0→0</td><td>9→8</td><td>0→0</td><td>2,908→2,316</td><td>164,052→85,905</td></tr>
+      <tr><td>slrgex_radar_eml</td><td>0→0</td><td>2→2</td><td>0→0</td><td>895→485</td><td>151,200→92,910</td></tr>
+    </tbody>
+  </table>
+  <p>六模型合计：交叉 27→17、折弯 104→85、总线长 26,537→17,334、布局面积 2,279,500→1,015,575。全部输出通过写回、一次撤销/重做、保存重开、语义/线树等价、端口顺序、三叉分支余额与截图检查。</p>
+
+  <h2>通用算法与泛化验证</h2>
+  <ul>
+    <li>真实数据端口与控制/物理端口统一进图；标准图形镜像覆盖可写掩码和库链接子系统。</li>
+    <li>分层、长边展开、联合行求解、列压缩、正交通道、扇出树、联合走线与端点/静默通道/外侧绕线候选形成统一链。</li>
+    <li>小图预算内处理延迟分支、状态反馈环和异向二元控制环；无连线块采用面积/周长双目标二维装箱。</li>
+    <li><code>separateCloseParallels</code> 只在硬缺陷、交叉、折弯、线长和包围盒均不增且近线长严格下降时分开过近平行线。</li>
+    <li><code>rankingKey</code> 同时平衡交叉/折弯和线长/面积/宽高紧凑度；路由门禁不得增加近线长。</li>
+  </ul>
+  <p>外部验证覆盖 Report Generator 额外 6 模型以及 Simulink S-Function、MPC、CSTR、Simscape Electrical 控制等 13 个非空布局，全部 <code>dominates</code>；两个没有任何信号线且输入本无缺陷的空壳按 <code>equal/无需布局</code>。</p>
+
+  <div class="note">质量边界：文字与普通注释仍使用估算净空代理，未做逐标签字形渲染/OCR；反馈自交超预算时记为未测量；整数联合行求解、长边 dummy、beam 和小图联合候选有规模预算。实测结论对应固定输入、R2023b、seed 与指标口径。MoRe 仅用于开发期基线，许可证到期后 SimuNanju 默认算法仍可独立运行。</div>
+
+  <footer>
+    公开证据：evidence/native-more-pareto.json · evidence/holdout-set1.json · evidence/holdout-set2.json · evidence/report-generator-extra6.json<br>
+    完整操作说明与复现命令见仓库根目录 README.md。
+  </footer>
+</main>
+</body>
+</html>

@@ -37,10 +37,35 @@ mustRefuse(@() simunanju.applyLayoutInPlace(rejected,ctx),'simunanju:apply:NotAc
 % identical semantics. Only the partition into existing line segments differs.
 bad = incompatibleWinner(folder,r);
 mustRefuse(@() simunanju.applyLayoutInPlace(bad,ctx),'simunanju:apply:PreviewChanged'); assertIntact();
-% Even a report with a matching checksum must fail on a different partition.
+% A verified semantic-equivalent tree regrouping is accepted and reversible.
 bad.previewChecksum=Simulink.getFileChecksum(bad.file);
-mustRefuse(@() simunanju.applyLayoutInPlace(bad,ctx),'simunanju:apply:Topology'); assertIntact();
+bw=load_system(bad.file); cleanBad=onCleanup(@()closeOwned(bw)); %#ok<NASGU>
+badFrame=frame(bad.previewScope); clear cleanBad
+regroup=simunanju.applyLayoutInPlace(bad,ctx);
+assert(regroup.undo && regroup.lineTreeRegrouped && st.depth()==1 && ...
+    strcmp(get_param(h,'Dirty'),'on'),'Topology regrouping was not accepted.');
+[ms,mg]=simunanju.layout.diagramSignature(mdl);
+assert(isequaln(ms,badFrame.semantic) && isequaln(mg,badFrame.geometry) && ...
+    isequaln(simunanju.layout.styleSnapshot(mdl),badFrame.style));
+st.undo();
+restored=frame(mdl);
+assert(isequaln(restored.semantic,source.semantic),'Undo changed semantics.');
+assert(isequaln(restored.geometry,source.geometry),'Undo changed line geometry.');
+assert(isequaln(restored.style,source.style),'Undo changed style.');
+assert(isequaln(restored.limbs,source.limbs),'Undo changed the original line-tree partition.');
+assert(isequal(restored.quality,source.quality),'Undo changed layout quality counters.');
+set_param(h,'Dirty','off');
+ids=lineHandles(mdl);
+st.clear(); st.push('redo marker',@() [],@() []); st.undo();
 assert(~bdIsLoaded(bad.previewScope),'A privately loaded rejected preview leaked.');
+% A genuinely different block parameter still has to be refused.
+semanticBad=incompatibleWinner(folder,r);
+hs=load_system(semanticBad.file); set_param([semanticBad.previewScope '/Mirror'],'Gain','9');
+save_system(hs,'SaveDirtyReferencedModels','off'); close_system(hs,0);
+semanticBad.previewChecksum=Simulink.getFileChecksum(semanticBad.file);
+mustRefuse(@() simunanju.applyLayoutInPlace(semanticBad,ctx),'simunanju:apply:SourceChanged');
+assertIntact();
+assert(~bdIsLoaded(semanticBad.previewScope),'A privately loaded rejected preview leaked.');
 
 % A real ActionStack refuses push during replay. This exercises compensation
 % if registration fails AFTER the live setters/readback, without mocking Simulink.

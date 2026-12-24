@@ -1,64 +1,386 @@
 [
   {
-    "model": "slrgex_stt_boiler",
+    "model": "slrgex_fuelsys",
+    "stem": "fuelsys",
     "release": "2023b",
     "seed": 7,
-    "strategy": "terminal-polish",
-    "inputFileChecksum": "27DD76C02FF75378F7E55E6CDDFB4B81",
-    "human": {
-      "numBlocks": 7,
-      "numBends": 6,
-      "numNonOrthogonalSegments": 0,
-      "numCrossings": 0,
+    "sourceFileChecksum": "57F7F213CDF050E36D319DCCC8262CF2",
+    "inputFileChecksum": "615DBEE21AC164A0DD42F66E8EADCDB2",
+    "input": {
       "numBlockOverlaps": 0,
-      "numLinesCrossingBlocks": 0
-    },
-    "before": {
-      "numBlocks": 7,
-      "numBends": 12,
+      "numLinesCrossingBlocks": 27,
       "numNonOrthogonalSegments": 0,
-      "numCrossings": 8,
-      "numBlockOverlaps": 1,
-      "numLinesCrossingBlocks": 6
+      "numCrossings": 110,
+      "numBends": 41,
+      "totalTooSmallLineLineDistance": 2824,
+      "totalLineLength": 20091,
+      "layoutArea": 748660,
+      "layoutWidth": 830,
+      "layoutHeight": 902,
+      "numSelfCrossingFeedbackLoops": 2
     },
-    "after": {
-      "numBlocks": 7,
-      "numBends": 5,
-      "numNonOrthogonalSegments": 0,
-      "numCrossings": 0,
+    "complete": {
+      "strategy": "complete",
+      "metrics": {
+        "numBlockOverlaps": 0,
+        "numLinesCrossingBlocks": 0,
+        "numNonOrthogonalSegments": 0,
+        "numCrossings": 3,
+        "numBends": 19,
+        "totalTooSmallLineLineDistance": 0,
+        "totalLineLength": 3806,
+        "layoutArea": 290820,
+        "layoutWidth": 555,
+        "layoutHeight": 524,
+        "numSelfCrossingFeedbackLoops": 0
+      }
+    },
+    "reference": {
       "numBlockOverlaps": 0,
-      "numLinesCrossingBlocks": 0
+      "numLinesCrossingBlocks": 0,
+      "numNonOrthogonalSegments": 0,
+      "numCrossings": 3,
+      "numBends": 31,
+      "totalTooSmallLineLineDistance": 0,
+      "totalLineLength": 7356,
+      "layoutArea": 764240,
+      "layoutWidth": 932,
+      "layoutHeight": 820,
+      "numSelfCrossingFeedbackLoops": 0
+    },
+    "checks": {
+      "originalSourceUnchanged": true,
+      "inputChecksumStable": true,
+      "semanticPreserved": true,
+      "geometryPreservedOnUndoRedo": true,
+      "lineTreePreserved": true,
+      "lineTreePartitionPreserved": true,
+      "lineTreeEquivalent": true,
+      "savedAndReopened": true,
+      "undoRedoVerified": true,
+      "screenshotsExported": true,
+      "portOrderNoNew": true,
+      "branchCountNoNew": true
+    }
+  },
+  {
+    "model": "slrgex_f14",
+    "stem": "f14",
+    "release": "2023b",
+    "seed": 7,
+    "sourceFileChecksum": "E385571DE586ABA180826447BCD087CA",
+    "inputFileChecksum": "069265C8B69DBD3E5556025F5E0F29C4",
+    "input": {
+      "numBlockOverlaps": 3,
+      "numLinesCrossingBlocks": 16,
+      "numNonOrthogonalSegments": 2,
+      "numCrossings": 80,
+      "numBends": 39,
+      "totalTooSmallLineLineDistance": 850,
+      "totalLineLength": 15233.625374679603,
+      "layoutArea": 706450,
+      "layoutWidth": 995,
+      "layoutHeight": 710,
+      "numSelfCrossingFeedbackLoops": 1
+    },
+    "complete": {
+      "strategy": "complete",
+      "metrics": {
+        "numBlockOverlaps": 0,
+        "numLinesCrossingBlocks": 0,
+        "numNonOrthogonalSegments": 0,
+        "numCrossings": 3,
+        "numBends": 16,
+        "totalTooSmallLineLineDistance": 0,
+        "totalLineLength": 2744,
+        "layoutArea": 181435,
+        "layoutWidth": 655,
+        "layoutHeight": 277,
+        "numSelfCrossingFeedbackLoops": 0
+      }
+    },
+    "reference": {
+      "numBlockOverlaps": 0,
+      "numLinesCrossingBlocks": 0,
+      "numNonOrthogonalSegments": 0,
+      "numCrossings": 5,
+      "numBends": 18,
+      "totalTooSmallLineLineDistance": 0,
+      "totalLineLength": 4542,
+      "layoutArea": 438720,
+      "layoutWidth": 960,
+      "layoutHeight": 457,
+      "numSelfCrossingFeedbackLoops": 0
+    },
+    "checks": {
+      "originalSourceUnchanged": true,
+      "inputChecksumStable": true,
+      "semanticPreserved": true,
+      "geometryPreservedOnUndoRedo": true,
+      "lineTreePreserved": true,
+      "lineTreePartitionPreserved": true,
+      "lineTreeEquivalent": true,
+      "savedAndReopened": true,
+      "undoRedoVerified": true,
+      "screenshotsExported": true,
+      "portOrderNoNew": true,
+      "branchCountNoNew": true
+    }
+  },
+  {
+    "model": "slrgex_sf_car",
+    "stem": "sf_car",
+    "release": "2023b",
+    "seed": 7,
+    "sourceFileChecksum": "097E4CC863DC8EFC252CD91A6D90B8F8",
+    "inputFileChecksum": "5ADC4809E53CD680C84532F058C82322",
+    "input": {
+      "numBlockOverlaps": 0,
+      "numLinesCrossingBlocks": 21,
+      "numNonOrthogonalSegments": 0,
+      "numCrossings": 58,
+      "numBends": 33,
+      "totalTooSmallLineLineDistance": 615,
+      "totalLineLength": 14138,
+      "layoutArea": 725580,
+      "layoutWidth": 870,
+      "layoutHeight": 834,
+      "numSelfCrossingFeedbackLoops": 1
+    },
+    "complete": {
+      "strategy": "complete",
+      "metrics": {
+        "numBlockOverlaps": 0,
+        "numLinesCrossingBlocks": 0,
+        "numNonOrthogonalSegments": 0,
+        "numCrossings": 4,
+        "numBends": 15,
+        "totalTooSmallLineLineDistance": 0,
+        "totalLineLength": 2427,
+        "layoutArea": 113680,
+        "layoutWidth": 580,
+        "layoutHeight": 196,
+        "numSelfCrossingFeedbackLoops": 0
+      }
+    },
+    "reference": {
+      "numBlockOverlaps": 0,
+      "numLinesCrossingBlocks": 0,
+      "numNonOrthogonalSegments": 0,
+      "numCrossings": 7,
+      "numBends": 18,
+      "totalTooSmallLineLineDistance": 0,
+      "totalLineLength": 4171,
+      "layoutArea": 264888,
+      "layoutWidth": 936,
+      "layoutHeight": 283,
+      "numSelfCrossingFeedbackLoops": 0
+    },
+    "checks": {
+      "originalSourceUnchanged": true,
+      "inputChecksumStable": true,
+      "semanticPreserved": true,
+      "geometryPreservedOnUndoRedo": true,
+      "lineTreePreserved": true,
+      "lineTreePartitionPreserved": true,
+      "lineTreeEquivalent": true,
+      "savedAndReopened": true,
+      "undoRedoVerified": true,
+      "screenshotsExported": true,
+      "portOrderNoNew": true,
+      "branchCountNoNew": true
     }
   },
   {
     "model": "slrgex_sf_climate_control",
+    "stem": "climate",
     "release": "2023b",
     "seed": 7,
-    "strategy": "port-layers",
-    "inputFileChecksum": "96F8B368D23BF553A3368BB02C3347A1",
-    "human": {
-      "numBlocks": 20,
-      "numBends": 33,
-      "numNonOrthogonalSegments": 0,
-      "numCrossings": 4,
-      "numBlockOverlaps": 0,
-      "numLinesCrossingBlocks": 0
-    },
-    "before": {
-      "numBlocks": 20,
-      "numBends": 44,
+    "sourceFileChecksum": "96F8B368D23BF553A3368BB02C3347A1",
+    "inputFileChecksum": "65B8C5C0BD39DB161731476F6D86C4C4",
+    "input": {
+      "numBlockOverlaps": 3,
+      "numLinesCrossingBlocks": 35,
       "numNonOrthogonalSegments": 2,
       "numCrossings": 107,
-      "numBlockOverlaps": 3,
-      "numLinesCrossingBlocks": 35
+      "numBends": 44,
+      "totalTooSmallLineLineDistance": 595,
+      "totalLineLength": 14891.191213442196,
+      "layoutArea": 706440,
+      "layoutWidth": 1015,
+      "layoutHeight": 696,
+      "numSelfCrossingFeedbackLoops": 7
     },
-    "after": {
-      "numBlocks": 20,
-      "numBends": 53,
-      "numNonOrthogonalSegments": 0,
-      "numCrossings": 7,
+    "complete": {
+      "strategy": "complete",
+      "metrics": {
+        "numBlockOverlaps": 0,
+        "numLinesCrossingBlocks": 0,
+        "numNonOrthogonalSegments": 0,
+        "numCrossings": 7,
+        "numBends": 25,
+        "totalTooSmallLineLineDistance": 0,
+        "totalLineLength": 5556,
+        "layoutArea": 250825,
+        "layoutWidth": 635,
+        "layoutHeight": 395,
+        "numSelfCrossingFeedbackLoops": 0
+      }
+    },
+    "reference": {
       "numBlockOverlaps": 0,
-      "numLinesCrossingBlocks": 0
+      "numLinesCrossingBlocks": 0,
+      "numNonOrthogonalSegments": 0,
+      "numCrossings": 12,
+      "numBends": 26,
+      "totalTooSmallLineLineDistance": 0,
+      "totalLineLength": 6665,
+      "layoutArea": 496400,
+      "layoutWidth": 680,
+      "layoutHeight": 730,
+      "numSelfCrossingFeedbackLoops": 5
+    },
+    "checks": {
+      "originalSourceUnchanged": true,
+      "inputChecksumStable": true,
+      "semanticPreserved": true,
+      "geometryPreservedOnUndoRedo": true,
+      "lineTreePreserved": true,
+      "lineTreePartitionPreserved": true,
+      "lineTreeEquivalent": true,
+      "savedAndReopened": true,
+      "undoRedoVerified": true,
+      "screenshotsExported": true,
+      "portOrderNoNew": true,
+      "branchCountNoNew": true
+    }
+  },
+  {
+    "model": "slrgex_vdp",
+    "stem": "vdp",
+    "release": "2023b",
+    "seed": 7,
+    "sourceFileChecksum": "B39D4B59487C97BFE901B523B97A83F0",
+    "inputFileChecksum": "A0338A1C707F6731044A2BA5F2B6E2DE",
+    "input": {
+      "numBlockOverlaps": 0,
+      "numLinesCrossingBlocks": 6,
+      "numNonOrthogonalSegments": 2,
+      "numCrossings": 29,
+      "numBends": 23,
+      "totalTooSmallLineLineDistance": 255,
+      "totalLineLength": 8898.630364377554,
+      "layoutArea": 606303,
+      "layoutWidth": 909,
+      "layoutHeight": 667,
+      "numSelfCrossingFeedbackLoops": 3
+    },
+    "complete": {
+      "strategy": "complete",
+      "metrics": {
+        "numBlockOverlaps": 0,
+        "numLinesCrossingBlocks": 0,
+        "numNonOrthogonalSegments": 0,
+        "numCrossings": 0,
+        "numBends": 8,
+        "totalTooSmallLineLineDistance": 0,
+        "totalLineLength": 2316,
+        "layoutArea": 85905,
+        "layoutWidth": 415,
+        "layoutHeight": 207,
+        "numSelfCrossingFeedbackLoops": 0
+      }
+    },
+    "reference": {
+      "numBlockOverlaps": 0,
+      "numLinesCrossingBlocks": 0,
+      "numNonOrthogonalSegments": 0,
+      "numCrossings": 0,
+      "numBends": 9,
+      "totalTooSmallLineLineDistance": 0,
+      "totalLineLength": 2908,
+      "layoutArea": 164052,
+      "layoutWidth": 588,
+      "layoutHeight": 279,
+      "numSelfCrossingFeedbackLoops": 0
+    },
+    "checks": {
+      "originalSourceUnchanged": true,
+      "inputChecksumStable": true,
+      "semanticPreserved": true,
+      "geometryPreservedOnUndoRedo": true,
+      "lineTreePreserved": false,
+      "lineTreePartitionPreserved": false,
+      "lineTreeEquivalent": true,
+      "savedAndReopened": true,
+      "undoRedoVerified": true,
+      "screenshotsExported": true,
+      "portOrderNoNew": true,
+      "branchCountNoNew": true
+    }
+  },
+  {
+    "model": "slrgex_radar_eml",
+    "stem": "radar_eml",
+    "release": "2023b",
+    "seed": 7,
+    "sourceFileChecksum": "3E9F0EE36843C45E5635AA4BCF6073AC",
+    "inputFileChecksum": "7A1C4009E4BE8AA692BFC4FFF1D01ABA",
+    "input": {
+      "numBlockOverlaps": 0,
+      "numLinesCrossingBlocks": 9,
+      "numNonOrthogonalSegments": 1,
+      "numCrossings": 14,
+      "numBends": 14,
+      "totalTooSmallLineLineDistance": 80,
+      "totalLineLength": 6335.803695514332,
+      "layoutArea": 575940,
+      "layoutWidth": 870,
+      "layoutHeight": 662,
+      "numSelfCrossingFeedbackLoops": 0
+    },
+    "complete": {
+      "strategy": "complete",
+      "metrics": {
+        "numBlockOverlaps": 0,
+        "numLinesCrossingBlocks": 0,
+        "numNonOrthogonalSegments": 0,
+        "numCrossings": 0,
+        "numBends": 2,
+        "totalTooSmallLineLineDistance": 0,
+        "totalLineLength": 485,
+        "layoutArea": 92910,
+        "layoutWidth": 815,
+        "layoutHeight": 114,
+        "numSelfCrossingFeedbackLoops": 0
+      }
+    },
+    "reference": {
+      "numBlockOverlaps": 0,
+      "numLinesCrossingBlocks": 0,
+      "numNonOrthogonalSegments": 0,
+      "numCrossings": 0,
+      "numBends": 2,
+      "totalTooSmallLineLineDistance": 0,
+      "totalLineLength": 895,
+      "layoutArea": 151200,
+      "layoutWidth": 1050,
+      "layoutHeight": 144,
+      "numSelfCrossingFeedbackLoops": 0
+    },
+    "checks": {
+      "originalSourceUnchanged": true,
+      "inputChecksumStable": true,
+      "semanticPreserved": true,
+      "geometryPreservedOnUndoRedo": true,
+      "lineTreePreserved": true,
+      "lineTreePartitionPreserved": true,
+      "lineTreeEquivalent": true,
+      "savedAndReopened": true,
+      "undoRedoVerified": true,
+      "screenshotsExported": true,
+      "portOrderNoNew": true,
+      "branchCountNoNew": true
     }
   }
 ]

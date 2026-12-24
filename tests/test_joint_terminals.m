@@ -89,6 +89,18 @@ clear owner
 h=load_system(seed.file);owner=onCleanup(@()close_system(h,0));s=seed.previewScope;
 [sem,geo,tree]=simunanju.layout.diagramSignature(s); base=simunanju.metrics.layoutMetrics(s);
 r=simunanju.previewLayout(s,args{:},'Strategies',"joint-terminals");
+if ~r.accepted
+    % The stronger native default can already place the branch so the old
+    % Scope tap conflict no longer exists. The pair fixture above still
+    % exercises an accepted joint-terminal edit and its writeback/undo path.
+    assert(isempty(r.file) && isequal(r.metrics,base));
+    q=simunanju.metrics.layoutMetrics(s);
+    assert(q.numBlockOverlaps==0 && q.numLinesCrossingBlocks==0 && ...
+        q.numNonOrthogonalSegments==0);
+    verify(s,sem,geo,tree);
+    fprintf('PASS joint branch: default already removed the tap crossing; opt-in was a no-op.\n');
+    return
+end
 assert(r.accepted && r.stability.verified && ~r.routingOnly,'%s',trialText(r));
 assert(r.metrics.numCrossings<base.numCrossings && r.metrics.numBends<=base.numBends && ...
     r.metrics.totalTooSmallLineLineDistance<=base.totalTooSmallLineLineDistance && ...

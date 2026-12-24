@@ -307,6 +307,10 @@ b=a; b.numCrossings=1; b.numSelfCrossingFeedbackLoops=1;
 assert(simunanju.metrics.qualityGate(a,b) && ~simunanju.metrics.qualityGate(a,b,'quiet-channels'));
 b.numSelfCrossingFeedbackLoops=0; b.totalTooSmallLineLineDistance=26;
 assert(~simunanju.metrics.qualityGate(a,b,'quiet-channels') && ~simunanju.metrics.qualityGate(a,b,'fan-two-sided'));
+near=snapshot(0,0,0,2,7); near.totalTooSmallLineLineDistance=0; near.numSelfCrossingFeedbackLoops=0;
+trade=near; trade.numCrossings=1; trade.totalTooSmallLineLineDistance=12;
+assert(~simunanju.metrics.qualityGate(near,trade,'lane-refine'), ...
+    'Lane refinement must not trade one crossing for collinear near-line length.');
 u=a; u.numSelfCrossingFeedbackLoops=NaN;
 measured=simunanju.metrics.rankingKey(a,a); unknown=simunanju.metrics.rankingKey(a,u);
 assert(unknown(end)>measured(end),'An unmeasured loop count must not beat a measured one.');
@@ -368,6 +372,12 @@ kSmall = simunanju.metrics.rankingKey(a,small);
 kLarge = simunanju.metrics.rankingKey(a,large);
 assert(kSmall(9) < kLarge(9) || kSmall(10) < kLarge(10), ...
     'Compact candidates must rank ahead when protected counts tie.');
+baseTrade=snapshot(0,0,0,2,10);
+fewerCross=baseTrade; fewerCross.numCrossings=0; fewerCross.numBends=5;
+fewerBends=baseTrade; fewerBends.numCrossings=1; fewerBends.numBends=3;
+assert(lexless(simunanju.metrics.rankingKey(baseTrade,fewerBends), ...
+    simunanju.metrics.rankingKey(baseTrade,fewerCross)), ...
+    'Saving two bends at the cost of one crossing must rank ahead on a small cycle.');
 for name = {'lane-refine','route-only','direct-paths','fan-trunks'}
     [~,~,report] = simunanju.metrics.qualityEnvelope(a,b,name{1});
     assert(report.enabled, 'Placement envelope missing strategy %s.',name{1});
@@ -379,4 +389,8 @@ s=struct('numBlockOverlaps',overlap,'numLinesCrossingBlocks',through, ...
     'numNonOrthogonalSegments',nonorth,'numCrossings',cross,'numBends',bends, ...
     'portBlockChecks',struct('numIncorrectX',0,'numIncorrectYOrder',0), ...
     'numTripleBranchings',0,'totalLineLength',1000,'layoutArea',1000,'uniqueLRBoundaries',4);
+end
+
+function tf=lexless(a,b)
+i=find(a~=b,1); tf=~isempty(i) && a(i)<b(i);
 end

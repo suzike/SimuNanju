@@ -1,0 +1,50 @@
+{
+  "schemaVersion": 1,
+  "status": "PASS_FOR_RELEASE",
+  "release": "1.11.0",
+  "reviewType": "independent read-only release audit",
+  "reviewers": [
+    "release_auditor",
+    "final_recheck"
+  ],
+  "reviewedAt": "2026-12-25T00:44:40+08:00",
+  "initialVerdict": "BLOCK",
+  "blockingFindings": [
+    {
+      "id": "doc-beam-defaults",
+      "summary": "beamRouteSearch documentation stated BeamWidth=32 and MaxRoutes=48 while implementation defaults are BeamWidth=64 and MaxRoutes=96.",
+      "resolution": "README.md, PLAN.md, CHANGELOG.md, and REPORT.md were corrected to the implementation defaults; README/REPORT 17/27 percentage was rounded from 62.9% to 63.0%. No code or evidence was changed.",
+      "resolved": true
+    }
+  ],
+  "recheckVerdict": "PASS_FOR_RELEASE",
+  "checks": {
+    "defaultPathDoesNotCallMoRe": true,
+    "defaultPathDoesNotReadReferenceJson": true,
+    "explicitMoReBackendIsIsolated": true,
+    "noModelNameBranchingOrFixedTargets": true,
+    "unusedExperimentHelpersExcluded": true,
+    "sixModelParetoEvidenceConsistent": true,
+    "externalHoldoutEvidenceConsistent": true,
+    "readmeFiguresMatchVerifiedPngHashes": true,
+    "fullRegression58Of58Consistent": true,
+    "testQuietChannelsStrengthenedNotWeakened": true,
+    "completeLayoutTest21Of21": true,
+    "docsAndPdfSynchronized": true,
+    "cleanInstallAndStartupVerified": true,
+    "cachedDiffCheckPassed": true
+  },
+  "nonBlockingNotes": [
+    "staggeredRoutes.m retains environment-variable-gated SNJ_DEBUG_COMB diagnostic output; it is disabled by default and does not change layout behavior.",
+    "Rendered glyph/OCR occlusion checking remains explicitly unmeasured; quality claims apply to the recorded R2023b metrics, inputs, seed, and saved/reopened checks."
+  ],
+  "evidence": [
+    "docs/evidence/pareto_report.json",
+    "docs/evidence/native-more-pareto.json",
+    "docs/evidence/report-generator-extra6.json",
+    "docs/evidence/holdout-set1.json",
+    "docs/evidence/holdout-set2.json",
+    "docs/evidence/regression-summary.json",
+    "docs/evidence/install-verification.json"
+  ]
+}

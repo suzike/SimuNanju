@@ -10,24 +10,11 @@ function assignTree(h, ks, routes, leafLocal)
 %   Shared by the channel router (applyRoutes) and by the in-place write-back
 %   (applyLayoutInPlace), so both produce the same tree geometry.
 
-P = routes{1};
-for j = 2:numel(ks)
-    P = commonPrefix(P, routes{j});
+[P,rest] = commonRoutePrefix(routes);
+if size(P,1) < 2
+    P = [P(1,:); P(1,:)];
 end
-if size(P,1) < 2, return; end
-xc = P(end,1);
-ys = P(end,2);
-for j = 1:numel(ks)
-    Q = routes{j};
-    if size(Q,1) > size(P,1)
-        ys = [ys; Q(size(P,1)+1,2)]; %#ok<AGROW>
-    end
-end
-yLo = min(ys); yHi = max(ys);
-trunk = P;
-if abs(yLo - P(end,2)) > 1e-9, trunk = [trunk; xc, yLo]; end %#ok<AGROW>
-if abs(yHi - yLo) > 1e-9, trunk = [trunk; xc, yHi]; end %#ok<AGROW>
-set_param(h,'Points',trunk);
+set_param(h,'Points',P);
 
 children = get_param(h,'LineChildren');
 children = children(children > 0);
@@ -37,16 +24,12 @@ for c = 1:numel(children)
     ch = children(c);
     sel = ismember(leafLocal, sub{c});
     if ~any(sel), continue; end
-    % A child must start ON this handle's polyline, not back at the source
-    % port: trim each route to its first point after the shared prefix.
     idx = find(sel);
     trimmed = cell(numel(idx),1);
     for j = 1:numel(idx)
-        Q = routes{idx(j)};
-        np = size(commonPrefix(trunk, Q),1);
-        trimmed{j} = Q(np:end,:);
+        trimmed{j} = rest{idx(j)};
     end
-    assignTree(ch, ks(idx), trimmed, leafLocal(idx));
+    simunanju.layout.assignTree(ch, ks(idx), trimmed, leafLocal(idx));
 end
 end
 
@@ -64,11 +47,92 @@ for c = 1:numel(children)
 end
 end
 
-function P = commonPrefix(A, B)
-n = min(size(A,1), size(B,1));
-k = 0;
-for i = 1:n
-    if all(abs(A(i,:) - B(i,:)) < 1e-6), k = i; else, break; end
+function [P,rest] = commonRoutePrefix(routes)
+% Longest geometric prefix shared by every polyline. Waypoint sets may differ
+% on collinear runs (one child turns at x=460 while another continues to 465),
+% so comparison uses actual orthogonal segments, not vertex equality.
+P = routes{1};
+for j = 2:numel(routes)
+    P = pairPrefix(P,routes{j});
+    if size(P,1) < 2, break; end
 end
-P = A(1:max(k,1),:);
+if size(P,1) < 2
+    P = P(1,:);
+end
+rest = cell(size(routes));
+for j = 1:numel(routes)
+    rest{j} = trimPrefix(routes{j},P);
+end
+end
+
+function P = pairPrefix(A,B)
+if isempty(A) || isempty(B) || any(abs(A(1,:)-B(1,:)) > 1e-6)
+    if isempty(A), P = zeros(0,2); else, P = A(1,:); end
+    return;
+end
+P = A(1,:);
+ia = 1; ib = 1;
+pa = A(1,:); pb = B(1,:);
+while ia < size(A,1) && ib < size(B,1)
+    da = direction(A(ia+1,:)-pa);
+    db = direction(B(ib+1,:)-pb);
+    if isempty(da) || isempty(db)
+        if isempty(da), ia = ia+1; pa = A(ia,:); continue; end
+        ib = ib+1; pb = B(ib,:); continue;
+    end
+    if any(abs(da-db) > 1e-9), break; end
+    ra = abs(A(ia+1,1)-pa(1)) + abs(A(ia+1,2)-pa(2));
+    rb = abs(B(ib+1,1)-pb(1)) + abs(B(ib+1,2)-pb(2));
+    step = min(ra,rb);
+    if step <= 1e-9
+        if ra <= rb, ia = ia+1; pa=A(min(ia,size(A,1)),:); end
+        if rb <= ra, ib = ib+1; pb=B(min(ib,size(B,1)),:); end
+        continue;
+    end
+    pa = pa + da*step;
+    pb = pb + db*step;
+    if isempty(P) || any(abs(P(end,:)-pa) > 1e-6), P(end+1,:) = pa; end %#ok<AGROW>
+    if ra <= rb + 1e-9
+        ia = ia+1; pa = A(min(ia,size(A,1)),:);
+    end
+    if rb <= ra + 1e-9
+        ib = ib+1; pb = B(min(ib,size(B,1)),:);
+    end
+end
+end
+
+function d = direction(v)
+s = sum(abs(v));
+if s <= 1e-9, d = []; else, d = v/s; end
+end
+
+function Q = trimPrefix(Q,P)
+if isempty(P) || size(P,1) < 2
+    Q = Q; return;
+end
+% Locate the end of P as a point at distance sum(abs(diff(P))) along Q.
+target = sum(abs(diff(P,1,1)),'all');
+if target <= 1e-9, Q = Q; return; end
+acc = 0; i = 1; cur = Q(1,:);
+while i < size(Q,1)
+    nxt = Q(i+1,:); seg = abs(nxt(1)-cur(1)) + abs(nxt(2)-cur(2));
+    if acc + seg >= target - 1e-6
+        left = max(0,target-acc);
+        if seg > 1e-9
+            cut = cur + (nxt-cur)*(left/seg);
+        else
+            cut = nxt;
+        end
+        rest = Q(i+1:end,:);
+        if all(abs(rest(1,:)-cut) <= 1e-6)
+            Q = rest;
+        else
+            Q = [cut; rest];
+        end
+        if size(Q,1) < 2, Q = [Q;Q]; end
+        return;
+    end
+    acc = acc + seg; cur = nxt; i = i+1;
+end
+Q = [Q(end,:); Q(end,:)];
 end

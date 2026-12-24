@@ -1,0 +1,484 @@
+{
+  "schemaVersion": 1,
+  "release": "1.11.0",
+  "matlabRelease": "2023b",
+  "status": "PASS",
+  "total": 58,
+  "passed": 58,
+  "skipped": 0,
+  "errors": 0,
+  "totalSeconds": 2262.4,
+  "evidenceRun": "tpe6b27083_531b_41ce_9c00_5a5626049126",
+  "rawEvidence": "artifacts/regressions-final-v3-v1.11.0/tpe6b27083_531b_41ce_9c00_5a5626049126/regressions.json",
+  "notes": [
+    "Run in an isolated Windows MATLAB R2023b -batch process with the repository root, tests, and tests/helpers on the path.",
+    "test_more_backend validates the explicit optional licensed MoRe backend interface; default SimuNanju auto, refine, and complete layout paths do not call MoRe or require a MoRe license.",
+    "test_layout_modes_r2023b and CompleteLayoutTest cover saved-model preview, writeback, undo/redo, cancellation, stale-source rejection, and stage contracts; test_general_models and test_holdout_models cover additional R2023b models."
+  ],
+  "tests": [
+    {
+      "test": "test_metric_gate",
+      "status": "ok",
+      "ok": true,
+      "seconds": 14.047,
+      "message": "",
+      "identifier": ""
+    },
+    {
+      "test": "test_line_conflict_report",
+      "status": "ok",
+      "ok": true,
+      "seconds": 0.085,
+      "message": "",
+      "identifier": ""
+    },
+    {
+      "test": "test_beam_route_search",
+      "status": "ok",
+      "ok": true,
+      "seconds": 0.665,
+      "message": "",
+      "identifier": ""
+    },
+    {
+      "test": "test_unmeasured_metrics_gate",
+      "status": "ok",
+      "ok": true,
+      "seconds": 0.068,
+      "message": "",
+      "identifier": ""
+    },
+    {
+      "test": "test_port_grid_rows",
+      "status": "ok",
+      "ok": true,
+      "seconds": 2.315,
+      "message": "",
+      "identifier": ""
+    },
+    {
+      "test": "test_control_graph",
+      "status": "ok",
+      "ok": true,
+      "seconds": 4.512,
+      "message": "",
+      "identifier": ""
+    },
+    {
+      "test": "test_generic_refinements",
+      "status": "ok",
+      "ok": true,
+      "seconds": 0.103,
+      "message": "",
+      "identifier": ""
+    },
+    {
+      "test": "test_rebuild_fanout_trees",
+      "status": "ok",
+      "ok": true,
+      "seconds": 11.405,
+      "message": "",
+      "identifier": ""
+    },
+    {
+      "test": "test_compact_outer_lanes",
+      "status": "ok",
+      "ok": true,
+      "seconds": 1.56,
+      "message": "",
+      "identifier": ""
+    },
+    {
+      "test": "test_more_backend",
+      "status": "ok",
+      "ok": true,
+      "seconds": 97.316,
+      "message": "",
+      "identifier": ""
+    },
+    {
+      "test": "test_more_pareto",
+      "status": "ok",
+      "ok": true,
+      "seconds": 0.118,
+      "message": "",
+      "identifier": ""
+    },
+    {
+      "test": "test_more_compare_contract",
+      "status": "ok",
+      "ok": true,
+      "seconds": 0.516,
+      "message": "",
+      "identifier": ""
+    },
+    {
+      "test": "test_general_models",
+      "status": "ok",
+      "ok": true,
+      "seconds": 673.111,
+      "message": "",
+      "identifier": ""
+    },
+    {
+      "test": "test_holdout_models",
+      "status": "ok",
+      "ok": true,
+      "seconds": 53.616,
+      "message": "",
+      "identifier": ""
+    },
+    {
+      "test": "test_layout_modes_r2023b",
+      "status": "ok",
+      "ok": true,
+      "seconds": 342.747,
+      "message": "",
+      "identifier": ""
+    },
+    {
+      "test": "test_incremental_refine",
+      "status": "ok",
+      "ok": true,
+      "seconds": 5.944,
+      "message": "",
+      "identifier": ""
+    },
+    {
+      "test": "test_layout_style",
+      "status": "ok",
+      "ok": true,
+      "seconds": 3.084,
+      "message": "",
+      "identifier": ""
+    },
+    {
+      "test": "test_oriented_layout",
+      "status": "ok",
+      "ok": true,
+      "seconds": 10.503,
+      "message": "",
+      "identifier": ""
+    },
+    {
+      "test": "test_channel_lanes",
+      "status": "ok",
+      "ok": true,
+      "seconds": 3.03,
+      "message": "",
+      "identifier": ""
+    },
+    {
+      "test": "test_fan_trunks",
+      "status": "ok",
+      "ok": true,
+      "seconds": 0.136,
+      "message": "",
+      "identifier": ""
+    },
+    {
+      "test": "test_layout_heights",
+      "status": "ok",
+      "ok": true,
+      "seconds": 8.267,
+      "message": "",
+      "identifier": ""
+    },
+    {
+      "test": "test_layout_preferences",
+      "status": "ok",
+      "ok": true,
+      "seconds": 0.136,
+      "message": "",
+      "identifier": ""
+    },
+    {
+      "test": "test_selection_contract",
+      "status": "ok",
+      "ok": true,
+      "seconds": 19.462,
+      "message": "",
+      "identifier": ""
+    },
+    {
+      "test": "test_refine_layout",
+      "status": "ok",
+      "ok": true,
+      "seconds": 70.479,
+      "message": "",
+      "identifier": ""
+    },
+    {
+      "test": "test_menu_stack",
+      "status": "ok",
+      "ok": true,
+      "seconds": 2.953,
+      "message": "",
+      "identifier": ""
+    },
+    {
+      "test": "test_auto_connect",
+      "status": "ok",
+      "ok": true,
+      "seconds": 0.283,
+      "message": "",
+      "identifier": ""
+    },
+    {
+      "test": "test_rename_forward",
+      "status": "ok",
+      "ok": true,
+      "seconds": 0.223,
+      "message": "",
+      "identifier": ""
+    },
+    {
+      "test": "test_goto_chain",
+      "status": "ok",
+      "ok": true,
+      "seconds": 0.347,
+      "message": "",
+      "identifier": ""
+    },
+    {
+      "test": "test_move_blocks",
+      "status": "ok",
+      "ok": true,
+      "seconds": 2.229,
+      "message": "",
+      "identifier": ""
+    },
+    {
+      "test": "test_bus_line_element",
+      "status": "ok",
+      "ok": true,
+      "seconds": 0.881,
+      "message": "",
+      "identifier": ""
+    },
+    {
+      "test": "test_create_subsystem",
+      "status": "ok",
+      "ok": true,
+      "seconds": 0.254,
+      "message": "",
+      "identifier": ""
+    },
+    {
+      "test": "test_break_subsystem",
+      "status": "ok",
+      "ok": true,
+      "seconds": 0.739,
+      "message": "",
+      "identifier": ""
+    },
+    {
+      "test": "test_merge_subsystems",
+      "status": "ok",
+      "ok": true,
+      "seconds": 0.507,
+      "message": "",
+      "identifier": ""
+    },
+    {
+      "test": "test_stateflow_signature",
+      "status": "ok",
+      "ok": true,
+      "seconds": 2.984,
+      "message": "",
+      "identifier": ""
+    },
+    {
+      "test": "test_comparison_and_labels",
+      "status": "ok",
+      "ok": true,
+      "seconds": 6.841,
+      "message": "",
+      "identifier": ""
+    },
+    {
+      "test": "test_wide_interface",
+      "status": "ok",
+      "ok": true,
+      "seconds": 3.284,
+      "message": "",
+      "identifier": ""
+    },
+    {
+      "test": "test_orientation_normalize",
+      "status": "ok",
+      "ok": true,
+      "seconds": 0.111,
+      "message": "",
+      "identifier": ""
+    },
+    {
+      "test": "test_bus_element_remove",
+      "status": "ok",
+      "ok": true,
+      "seconds": 0.341,
+      "message": "",
+      "identifier": ""
+    },
+    {
+      "test": "test_row_feasibility",
+      "status": "ok",
+      "ok": true,
+      "seconds": 0.041,
+      "message": "",
+      "identifier": ""
+    },
+    {
+      "test": "test_dirty_diagram_preview",
+      "status": "ok",
+      "ok": true,
+      "seconds": 8.197,
+      "message": "",
+      "identifier": ""
+    },
+    {
+      "test": "test_dirty_linked_preview",
+      "status": "ok",
+      "ok": true,
+      "seconds": 1.275,
+      "message": "",
+      "identifier": ""
+    },
+    {
+      "test": "test_linked_block_layout",
+      "status": "ok",
+      "ok": true,
+      "seconds": 23.491,
+      "message": "",
+      "identifier": ""
+    },
+    {
+      "test": "test_sift_order",
+      "status": "ok",
+      "ok": true,
+      "seconds": 1.471,
+      "message": "",
+      "identifier": ""
+    },
+    {
+      "test": "test_port_chain_order",
+      "status": "ok",
+      "ok": true,
+      "seconds": 3.2,
+      "message": "",
+      "identifier": ""
+    },
+    {
+      "test": "test_crossing_order_policy",
+      "status": "ok",
+      "ok": true,
+      "seconds": 1.687,
+      "message": "",
+      "identifier": ""
+    },
+    {
+      "test": "test_feedback_lanes",
+      "status": "ok",
+      "ok": true,
+      "seconds": 0.67,
+      "message": "",
+      "identifier": ""
+    },
+    {
+      "test": "test_feedback_routing",
+      "status": "ok",
+      "ok": true,
+      "seconds": 0.345,
+      "message": "",
+      "identifier": ""
+    },
+    {
+      "test": "test_comment_follow",
+      "status": "ok",
+      "ok": true,
+      "seconds": 0.394,
+      "message": "",
+      "identifier": ""
+    },
+    {
+      "test": "test_edge_topologies",
+      "status": "ok",
+      "ok": true,
+      "seconds": 9.282,
+      "message": "",
+      "identifier": ""
+    },
+    {
+      "test": "test_apply_geometry",
+      "status": "ok",
+      "ok": true,
+      "seconds": 3.058,
+      "message": "",
+      "identifier": ""
+    },
+    {
+      "test": "test_terminal_polish",
+      "status": "ok",
+      "ok": true,
+      "seconds": 15.715,
+      "message": "",
+      "identifier": ""
+    },
+    {
+      "test": "test_two_sided_fans",
+      "status": "ok",
+      "ok": true,
+      "seconds": 28.912,
+      "message": "",
+      "identifier": ""
+    },
+    {
+      "test": "test_virtual_links",
+      "status": "ok",
+      "ok": true,
+      "seconds": 0.45,
+      "message": "",
+      "identifier": ""
+    },
+    {
+      "test": "test_virtual_flow",
+      "status": "ok",
+      "ok": true,
+      "seconds": 2.582,
+      "message": "",
+      "identifier": ""
+    },
+    {
+      "test": "test_quiet_channels",
+      "status": "ok",
+      "ok": true,
+      "seconds": 215.926,
+      "message": "",
+      "identifier": ""
+    },
+    {
+      "test": "test_joint_terminals",
+      "status": "ok",
+      "ok": true,
+      "seconds": 55.256,
+      "message": "",
+      "identifier": ""
+    },
+    {
+      "test": "test_pin_repair",
+      "status": "ok",
+      "ok": true,
+      "seconds": 31.398,
+      "message": "",
+      "identifier": ""
+    },
+    {
+      "test": "test_complete_layout",
+      "status": "ok",
+      "ok": true,
+      "seconds": 513.842,
+      "message": "",
+      "identifier": ""
+    }
+  ]
+}

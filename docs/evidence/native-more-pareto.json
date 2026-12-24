@@ -1,0 +1,1023 @@
+{
+  "schemaVersion": 2,
+  "status": "PASS_NATIVE_PARETO",
+  "pass": true,
+  "mode": "complete",
+  "matlabRelease": "2023b",
+  "seed": 7,
+  "referenceSha256": "5c4cd4f57575632f050cd4db05a72d24d287fb6a926ce6f019c93d1459b07fb0",
+  "nativeEntryPoint": "simunanju.previewLayout",
+  "settings": {
+    "scramble": "diagnosticCopy(source,true), rng(7,'twister')",
+    "saveReopenRequired": true,
+    "applyLayoutInPlaceRequired": true,
+    "undoRedoRequired": true,
+    "screenshotsRequired": true,
+    "noMoReDependency": true
+  },
+  "metricNames": [
+    "numBlockOverlaps",
+    "numLinesCrossingBlocks",
+    "numNonOrthogonalSegments",
+    "numCrossings",
+    "numBends",
+    "totalLineLength",
+    "layoutArea",
+    "layoutWidth",
+    "layoutHeight",
+    "totalTooSmallLineLineDistance",
+    "numSelfCrossingFeedbackLoops"
+  ],
+  "cases": [
+    {
+      "model": "slrgex_fuelsys",
+      "reference": {
+        "metrics": {
+          "numBlockOverlaps": {
+            "value": 0,
+            "measured": true,
+            "reason": ""
+          },
+          "numLinesCrossingBlocks": {
+            "value": 0,
+            "measured": true,
+            "reason": ""
+          },
+          "numNonOrthogonalSegments": {
+            "value": 0,
+            "measured": true,
+            "reason": ""
+          },
+          "numCrossings": {
+            "value": 3,
+            "measured": true,
+            "reason": ""
+          },
+          "numBends": {
+            "value": 31,
+            "measured": true,
+            "reason": ""
+          },
+          "totalLineLength": {
+            "value": 7356,
+            "measured": true,
+            "reason": ""
+          },
+          "layoutArea": {
+            "value": 764240,
+            "measured": true,
+            "reason": ""
+          },
+          "layoutWidth": {
+            "value": 932,
+            "measured": true,
+            "reason": ""
+          },
+          "layoutHeight": {
+            "value": 820,
+            "measured": true,
+            "reason": ""
+          },
+          "totalTooSmallLineLineDistance": {
+            "value": 0,
+            "measured": true,
+            "reason": ""
+          },
+          "numSelfCrossingFeedbackLoops": {
+            "value": 0,
+            "measured": true,
+            "reason": ""
+          },
+          "numSignalLines": 26,
+          "numBranchPoints": 3,
+          "numTripleBranchings": 0,
+          "portBlockChecks": {
+            "numPortBlocks": 0,
+            "numIncorrectX": 0,
+            "numIncorrectYOrder": 0,
+            "numInputYInversions": 0,
+            "numOutputYInversions": 0
+          }
+        }
+      },
+      "native": {
+        "reloadedMetrics": {
+          "numBlockOverlaps": {
+            "value": 0,
+            "measured": true,
+            "reason": ""
+          },
+          "numLinesCrossingBlocks": {
+            "value": 0,
+            "measured": true,
+            "reason": ""
+          },
+          "numNonOrthogonalSegments": {
+            "value": 0,
+            "measured": true,
+            "reason": ""
+          },
+          "numCrossings": {
+            "value": 3,
+            "measured": true,
+            "reason": ""
+          },
+          "numBends": {
+            "value": 19,
+            "measured": true,
+            "reason": ""
+          },
+          "totalLineLength": {
+            "value": 3806,
+            "measured": true,
+            "reason": ""
+          },
+          "layoutArea": {
+            "value": 290820,
+            "measured": true,
+            "reason": ""
+          },
+          "layoutWidth": {
+            "value": 555,
+            "measured": true,
+            "reason": ""
+          },
+          "layoutHeight": {
+            "value": 524,
+            "measured": true,
+            "reason": ""
+          },
+          "totalTooSmallLineLineDistance": {
+            "value": 0,
+            "measured": true,
+            "reason": ""
+          },
+          "numSelfCrossingFeedbackLoops": {
+            "value": 0,
+            "measured": true,
+            "reason": ""
+          },
+          "numSignalLines": 26,
+          "numBranchPoints": 3,
+          "numTripleBranchings": 0,
+          "portBlockChecks": {
+            "numPortBlocks": 0,
+            "numIncorrectX": 0,
+            "numIncorrectYOrder": 0,
+            "numInputYInversions": 0,
+            "numOutputYInversions": 0
+          }
+        },
+        "strategy": "complete",
+        "elapsedSeconds": null,
+        "undoRedo": true
+      },
+      "checks": {
+        "originalSourceUnchanged": true,
+        "inputChecksumStable": true,
+        "semanticPreserved": true,
+        "geometryPreservedOnUndoRedo": true,
+        "lineTreePreserved": true,
+        "lineTreePartitionPreserved": true,
+        "lineTreeEquivalent": true,
+        "savedAndReopened": true,
+        "undoRedoVerified": true,
+        "screenshotsExported": true,
+        "portOrderNoNew": true,
+        "branchCountNoNew": true
+      },
+      "verdict": {
+        "model": "slrgex_fuelsys",
+        "status": "dominates",
+        "deficits": [],
+        "strictImprovement": true,
+        "noWorse": true
+      }
+    },
+    {
+      "model": "slrgex_f14",
+      "reference": {
+        "metrics": {
+          "numBlockOverlaps": {
+            "value": 0,
+            "measured": true,
+            "reason": ""
+          },
+          "numLinesCrossingBlocks": {
+            "value": 0,
+            "measured": true,
+            "reason": ""
+          },
+          "numNonOrthogonalSegments": {
+            "value": 0,
+            "measured": true,
+            "reason": ""
+          },
+          "numCrossings": {
+            "value": 5,
+            "measured": true,
+            "reason": ""
+          },
+          "numBends": {
+            "value": 18,
+            "measured": true,
+            "reason": ""
+          },
+          "totalLineLength": {
+            "value": 4542,
+            "measured": true,
+            "reason": ""
+          },
+          "layoutArea": {
+            "value": 438720,
+            "measured": true,
+            "reason": ""
+          },
+          "layoutWidth": {
+            "value": 960,
+            "measured": true,
+            "reason": ""
+          },
+          "layoutHeight": {
+            "value": 457,
+            "measured": true,
+            "reason": ""
+          },
+          "totalTooSmallLineLineDistance": {
+            "value": 0,
+            "measured": true,
+            "reason": ""
+          },
+          "numSelfCrossingFeedbackLoops": {
+            "value": 0,
+            "measured": true,
+            "reason": ""
+          },
+          "numSignalLines": 29,
+          "numBranchPoints": 7,
+          "numTripleBranchings": 0,
+          "portBlockChecks": {
+            "numPortBlocks": 3,
+            "numIncorrectX": 0,
+            "numIncorrectYOrder": 0,
+            "numInputYInversions": 0,
+            "numOutputYInversions": 0
+          }
+        }
+      },
+      "native": {
+        "reloadedMetrics": {
+          "numBlockOverlaps": {
+            "value": 0,
+            "measured": true,
+            "reason": ""
+          },
+          "numLinesCrossingBlocks": {
+            "value": 0,
+            "measured": true,
+            "reason": ""
+          },
+          "numNonOrthogonalSegments": {
+            "value": 0,
+            "measured": true,
+            "reason": ""
+          },
+          "numCrossings": {
+            "value": 3,
+            "measured": true,
+            "reason": ""
+          },
+          "numBends": {
+            "value": 16,
+            "measured": true,
+            "reason": ""
+          },
+          "totalLineLength": {
+            "value": 2744,
+            "measured": true,
+            "reason": ""
+          },
+          "layoutArea": {
+            "value": 181435,
+            "measured": true,
+            "reason": ""
+          },
+          "layoutWidth": {
+            "value": 655,
+            "measured": true,
+            "reason": ""
+          },
+          "layoutHeight": {
+            "value": 277,
+            "measured": true,
+            "reason": ""
+          },
+          "totalTooSmallLineLineDistance": {
+            "value": 0,
+            "measured": true,
+            "reason": ""
+          },
+          "numSelfCrossingFeedbackLoops": {
+            "value": 0,
+            "measured": true,
+            "reason": ""
+          },
+          "numSignalLines": 28,
+          "numBranchPoints": 6,
+          "numTripleBranchings": 1,
+          "portBlockChecks": {
+            "numPortBlocks": 3,
+            "numIncorrectX": 1,
+            "numIncorrectYOrder": 0,
+            "numInputYInversions": 0,
+            "numOutputYInversions": 0
+          }
+        },
+        "strategy": "complete",
+        "elapsedSeconds": null,
+        "undoRedo": true
+      },
+      "checks": {
+        "originalSourceUnchanged": true,
+        "inputChecksumStable": true,
+        "semanticPreserved": true,
+        "geometryPreservedOnUndoRedo": true,
+        "lineTreePreserved": true,
+        "lineTreePartitionPreserved": true,
+        "lineTreeEquivalent": true,
+        "savedAndReopened": true,
+        "undoRedoVerified": true,
+        "screenshotsExported": true,
+        "portOrderNoNew": true,
+        "branchCountNoNew": true
+      },
+      "verdict": {
+        "model": "slrgex_f14",
+        "status": "dominates",
+        "deficits": [],
+        "strictImprovement": true,
+        "noWorse": true
+      }
+    },
+    {
+      "model": "slrgex_sf_car",
+      "reference": {
+        "metrics": {
+          "numBlockOverlaps": {
+            "value": 0,
+            "measured": true,
+            "reason": ""
+          },
+          "numLinesCrossingBlocks": {
+            "value": 0,
+            "measured": true,
+            "reason": ""
+          },
+          "numNonOrthogonalSegments": {
+            "value": 0,
+            "measured": true,
+            "reason": ""
+          },
+          "numCrossings": {
+            "value": 7,
+            "measured": true,
+            "reason": ""
+          },
+          "numBends": {
+            "value": 18,
+            "measured": true,
+            "reason": ""
+          },
+          "totalLineLength": {
+            "value": 4171,
+            "measured": true,
+            "reason": ""
+          },
+          "layoutArea": {
+            "value": 264888,
+            "measured": true,
+            "reason": ""
+          },
+          "layoutWidth": {
+            "value": 936,
+            "measured": true,
+            "reason": ""
+          },
+          "layoutHeight": {
+            "value": 283,
+            "measured": true,
+            "reason": ""
+          },
+          "totalTooSmallLineLineDistance": {
+            "value": 0,
+            "measured": true,
+            "reason": ""
+          },
+          "numSelfCrossingFeedbackLoops": {
+            "value": 0,
+            "measured": true,
+            "reason": ""
+          },
+          "numSignalLines": 17,
+          "numBranchPoints": 4,
+          "numTripleBranchings": 0,
+          "portBlockChecks": {
+            "numPortBlocks": 0,
+            "numIncorrectX": 0,
+            "numIncorrectYOrder": 0,
+            "numInputYInversions": 0,
+            "numOutputYInversions": 0
+          }
+        }
+      },
+      "native": {
+        "reloadedMetrics": {
+          "numBlockOverlaps": {
+            "value": 0,
+            "measured": true,
+            "reason": ""
+          },
+          "numLinesCrossingBlocks": {
+            "value": 0,
+            "measured": true,
+            "reason": ""
+          },
+          "numNonOrthogonalSegments": {
+            "value": 0,
+            "measured": true,
+            "reason": ""
+          },
+          "numCrossings": {
+            "value": 4,
+            "measured": true,
+            "reason": ""
+          },
+          "numBends": {
+            "value": 15,
+            "measured": true,
+            "reason": ""
+          },
+          "totalLineLength": {
+            "value": 2427,
+            "measured": true,
+            "reason": ""
+          },
+          "layoutArea": {
+            "value": 113680,
+            "measured": true,
+            "reason": ""
+          },
+          "layoutWidth": {
+            "value": 580,
+            "measured": true,
+            "reason": ""
+          },
+          "layoutHeight": {
+            "value": 196,
+            "measured": true,
+            "reason": ""
+          },
+          "totalTooSmallLineLineDistance": {
+            "value": 0,
+            "measured": true,
+            "reason": ""
+          },
+          "numSelfCrossingFeedbackLoops": {
+            "value": 0,
+            "measured": true,
+            "reason": ""
+          },
+          "numSignalLines": 16,
+          "numBranchPoints": 3,
+          "numTripleBranchings": 1,
+          "portBlockChecks": {
+            "numPortBlocks": 0,
+            "numIncorrectX": 0,
+            "numIncorrectYOrder": 0,
+            "numInputYInversions": 0,
+            "numOutputYInversions": 0
+          }
+        },
+        "strategy": "complete",
+        "elapsedSeconds": null,
+        "undoRedo": true
+      },
+      "checks": {
+        "originalSourceUnchanged": true,
+        "inputChecksumStable": true,
+        "semanticPreserved": true,
+        "geometryPreservedOnUndoRedo": true,
+        "lineTreePreserved": true,
+        "lineTreePartitionPreserved": true,
+        "lineTreeEquivalent": true,
+        "savedAndReopened": true,
+        "undoRedoVerified": true,
+        "screenshotsExported": true,
+        "portOrderNoNew": true,
+        "branchCountNoNew": true
+      },
+      "verdict": {
+        "model": "slrgex_sf_car",
+        "status": "dominates",
+        "deficits": [],
+        "strictImprovement": true,
+        "noWorse": true
+      }
+    },
+    {
+      "model": "slrgex_sf_climate_control",
+      "reference": {
+        "metrics": {
+          "numBlockOverlaps": {
+            "value": 0,
+            "measured": true,
+            "reason": ""
+          },
+          "numLinesCrossingBlocks": {
+            "value": 0,
+            "measured": true,
+            "reason": ""
+          },
+          "numNonOrthogonalSegments": {
+            "value": 0,
+            "measured": true,
+            "reason": ""
+          },
+          "numCrossings": {
+            "value": 12,
+            "measured": true,
+            "reason": ""
+          },
+          "numBends": {
+            "value": 26,
+            "measured": true,
+            "reason": ""
+          },
+          "totalLineLength": {
+            "value": 6665,
+            "measured": true,
+            "reason": ""
+          },
+          "layoutArea": {
+            "value": 496400,
+            "measured": true,
+            "reason": ""
+          },
+          "layoutWidth": {
+            "value": 680,
+            "measured": true,
+            "reason": ""
+          },
+          "layoutHeight": {
+            "value": 730,
+            "measured": true,
+            "reason": ""
+          },
+          "totalTooSmallLineLineDistance": {
+            "value": 0,
+            "measured": true,
+            "reason": ""
+          },
+          "numSelfCrossingFeedbackLoops": {
+            "value": 5,
+            "measured": true,
+            "reason": ""
+          },
+          "numSignalLines": 30,
+          "numBranchPoints": 4,
+          "numTripleBranchings": 0,
+          "portBlockChecks": {
+            "numPortBlocks": 0,
+            "numIncorrectX": 0,
+            "numIncorrectYOrder": 0,
+            "numInputYInversions": 0,
+            "numOutputYInversions": 0
+          }
+        }
+      },
+      "native": {
+        "reloadedMetrics": {
+          "numBlockOverlaps": {
+            "value": 0,
+            "measured": true,
+            "reason": ""
+          },
+          "numLinesCrossingBlocks": {
+            "value": 0,
+            "measured": true,
+            "reason": ""
+          },
+          "numNonOrthogonalSegments": {
+            "value": 0,
+            "measured": true,
+            "reason": ""
+          },
+          "numCrossings": {
+            "value": 7,
+            "measured": true,
+            "reason": ""
+          },
+          "numBends": {
+            "value": 25,
+            "measured": true,
+            "reason": ""
+          },
+          "totalLineLength": {
+            "value": 5556,
+            "measured": true,
+            "reason": ""
+          },
+          "layoutArea": {
+            "value": 250825,
+            "measured": true,
+            "reason": ""
+          },
+          "layoutWidth": {
+            "value": 635,
+            "measured": true,
+            "reason": ""
+          },
+          "layoutHeight": {
+            "value": 395,
+            "measured": true,
+            "reason": ""
+          },
+          "totalTooSmallLineLineDistance": {
+            "value": 0,
+            "measured": true,
+            "reason": ""
+          },
+          "numSelfCrossingFeedbackLoops": {
+            "value": 0,
+            "measured": true,
+            "reason": ""
+          },
+          "numSignalLines": 30,
+          "numBranchPoints": 4,
+          "numTripleBranchings": 0,
+          "portBlockChecks": {
+            "numPortBlocks": 0,
+            "numIncorrectX": 0,
+            "numIncorrectYOrder": 0,
+            "numInputYInversions": 0,
+            "numOutputYInversions": 0
+          }
+        },
+        "strategy": "complete",
+        "elapsedSeconds": null,
+        "undoRedo": true
+      },
+      "checks": {
+        "originalSourceUnchanged": true,
+        "inputChecksumStable": true,
+        "semanticPreserved": true,
+        "geometryPreservedOnUndoRedo": true,
+        "lineTreePreserved": true,
+        "lineTreePartitionPreserved": true,
+        "lineTreeEquivalent": true,
+        "savedAndReopened": true,
+        "undoRedoVerified": true,
+        "screenshotsExported": true,
+        "portOrderNoNew": true,
+        "branchCountNoNew": true
+      },
+      "verdict": {
+        "model": "slrgex_sf_climate_control",
+        "status": "dominates",
+        "deficits": [],
+        "strictImprovement": true,
+        "noWorse": true
+      }
+    },
+    {
+      "model": "slrgex_vdp",
+      "reference": {
+        "metrics": {
+          "numBlockOverlaps": {
+            "value": 0,
+            "measured": true,
+            "reason": ""
+          },
+          "numLinesCrossingBlocks": {
+            "value": 0,
+            "measured": true,
+            "reason": ""
+          },
+          "numNonOrthogonalSegments": {
+            "value": 0,
+            "measured": true,
+            "reason": ""
+          },
+          "numCrossings": {
+            "value": 0,
+            "measured": true,
+            "reason": ""
+          },
+          "numBends": {
+            "value": 9,
+            "measured": true,
+            "reason": ""
+          },
+          "totalLineLength": {
+            "value": 2908,
+            "measured": true,
+            "reason": ""
+          },
+          "layoutArea": {
+            "value": 164052,
+            "measured": true,
+            "reason": ""
+          },
+          "layoutWidth": {
+            "value": 588,
+            "measured": true,
+            "reason": ""
+          },
+          "layoutHeight": {
+            "value": 279,
+            "measured": true,
+            "reason": ""
+          },
+          "totalTooSmallLineLineDistance": {
+            "value": 0,
+            "measured": true,
+            "reason": ""
+          },
+          "numSelfCrossingFeedbackLoops": {
+            "value": 0,
+            "measured": true,
+            "reason": ""
+          },
+          "numSignalLines": 21,
+          "numBranchPoints": 6,
+          "numTripleBranchings": 0,
+          "portBlockChecks": {
+            "numPortBlocks": 2,
+            "numIncorrectX": 0,
+            "numIncorrectYOrder": 1,
+            "numInputYInversions": 0,
+            "numOutputYInversions": 1
+          }
+        }
+      },
+      "native": {
+        "reloadedMetrics": {
+          "numBlockOverlaps": {
+            "value": 0,
+            "measured": true,
+            "reason": ""
+          },
+          "numLinesCrossingBlocks": {
+            "value": 0,
+            "measured": true,
+            "reason": ""
+          },
+          "numNonOrthogonalSegments": {
+            "value": 0,
+            "measured": true,
+            "reason": ""
+          },
+          "numCrossings": {
+            "value": 0,
+            "measured": true,
+            "reason": ""
+          },
+          "numBends": {
+            "value": 8,
+            "measured": true,
+            "reason": ""
+          },
+          "totalLineLength": {
+            "value": 2316,
+            "measured": true,
+            "reason": ""
+          },
+          "layoutArea": {
+            "value": 85905,
+            "measured": true,
+            "reason": ""
+          },
+          "layoutWidth": {
+            "value": 415,
+            "measured": true,
+            "reason": ""
+          },
+          "layoutHeight": {
+            "value": 207,
+            "measured": true,
+            "reason": ""
+          },
+          "totalTooSmallLineLineDistance": {
+            "value": 0,
+            "measured": true,
+            "reason": ""
+          },
+          "numSelfCrossingFeedbackLoops": {
+            "value": 0,
+            "measured": true,
+            "reason": ""
+          },
+          "numSignalLines": 21,
+          "numBranchPoints": 6,
+          "numTripleBranchings": 0,
+          "portBlockChecks": {
+            "numPortBlocks": 2,
+            "numIncorrectX": 1,
+            "numIncorrectYOrder": 0,
+            "numInputYInversions": 0,
+            "numOutputYInversions": 0
+          }
+        },
+        "strategy": "complete",
+        "elapsedSeconds": null,
+        "undoRedo": true
+      },
+      "checks": {
+        "originalSourceUnchanged": true,
+        "inputChecksumStable": true,
+        "semanticPreserved": true,
+        "geometryPreservedOnUndoRedo": true,
+        "lineTreePreserved": false,
+        "lineTreePartitionPreserved": false,
+        "lineTreeEquivalent": true,
+        "savedAndReopened": true,
+        "undoRedoVerified": true,
+        "screenshotsExported": true,
+        "portOrderNoNew": true,
+        "branchCountNoNew": true
+      },
+      "verdict": {
+        "model": "slrgex_vdp",
+        "status": "dominates",
+        "deficits": [],
+        "strictImprovement": true,
+        "noWorse": true
+      }
+    },
+    {
+      "model": "slrgex_radar_eml",
+      "reference": {
+        "metrics": {
+          "numBlockOverlaps": {
+            "value": 0,
+            "measured": true,
+            "reason": ""
+          },
+          "numLinesCrossingBlocks": {
+            "value": 0,
+            "measured": true,
+            "reason": ""
+          },
+          "numNonOrthogonalSegments": {
+            "value": 0,
+            "measured": true,
+            "reason": ""
+          },
+          "numCrossings": {
+            "value": 0,
+            "measured": true,
+            "reason": ""
+          },
+          "numBends": {
+            "value": 2,
+            "measured": true,
+            "reason": ""
+          },
+          "totalLineLength": {
+            "value": 895,
+            "measured": true,
+            "reason": ""
+          },
+          "layoutArea": {
+            "value": 151200,
+            "measured": true,
+            "reason": ""
+          },
+          "layoutWidth": {
+            "value": 1050,
+            "measured": true,
+            "reason": ""
+          },
+          "layoutHeight": {
+            "value": 144,
+            "measured": true,
+            "reason": ""
+          },
+          "totalTooSmallLineLineDistance": {
+            "value": 0,
+            "measured": true,
+            "reason": ""
+          },
+          "numSelfCrossingFeedbackLoops": {
+            "value": 0,
+            "measured": true,
+            "reason": ""
+          },
+          "numSignalLines": 11,
+          "numBranchPoints": 0,
+          "numTripleBranchings": 0,
+          "portBlockChecks": {
+            "numPortBlocks": 2,
+            "numIncorrectX": 0,
+            "numIncorrectYOrder": 0,
+            "numInputYInversions": 0,
+            "numOutputYInversions": 0
+          }
+        }
+      },
+      "native": {
+        "reloadedMetrics": {
+          "numBlockOverlaps": {
+            "value": 0,
+            "measured": true,
+            "reason": ""
+          },
+          "numLinesCrossingBlocks": {
+            "value": 0,
+            "measured": true,
+            "reason": ""
+          },
+          "numNonOrthogonalSegments": {
+            "value": 0,
+            "measured": true,
+            "reason": ""
+          },
+          "numCrossings": {
+            "value": 0,
+            "measured": true,
+            "reason": ""
+          },
+          "numBends": {
+            "value": 2,
+            "measured": true,
+            "reason": ""
+          },
+          "totalLineLength": {
+            "value": 485,
+            "measured": true,
+            "reason": ""
+          },
+          "layoutArea": {
+            "value": 92910,
+            "measured": true,
+            "reason": ""
+          },
+          "layoutWidth": {
+            "value": 815,
+            "measured": true,
+            "reason": ""
+          },
+          "layoutHeight": {
+            "value": 114,
+            "measured": true,
+            "reason": ""
+          },
+          "totalTooSmallLineLineDistance": {
+            "value": 0,
+            "measured": true,
+            "reason": ""
+          },
+          "numSelfCrossingFeedbackLoops": {
+            "value": 0,
+            "measured": true,
+            "reason": ""
+          },
+          "numSignalLines": 11,
+          "numBranchPoints": 0,
+          "numTripleBranchings": 0,
+          "portBlockChecks": {
+            "numPortBlocks": 2,
+            "numIncorrectX": 0,
+            "numIncorrectYOrder": 0,
+            "numInputYInversions": 0,
+            "numOutputYInversions": 0
+          }
+        },
+        "strategy": "complete",
+        "elapsedSeconds": null,
+        "undoRedo": true
+      },
+      "checks": {
+        "originalSourceUnchanged": true,
+        "inputChecksumStable": true,
+        "semanticPreserved": true,
+        "geometryPreservedOnUndoRedo": true,
+        "lineTreePreserved": true,
+        "lineTreePartitionPreserved": true,
+        "lineTreeEquivalent": true,
+        "savedAndReopened": true,
+        "undoRedoVerified": true,
+        "screenshotsExported": true,
+        "portOrderNoNew": true,
+        "branchCountNoNew": true
+      },
+      "verdict": {
+        "model": "slrgex_radar_eml",
+        "status": "dominates",
+        "deficits": [],
+        "strictImprovement": true,
+        "noWorse": true
+      }
+    }
+  ]
+}

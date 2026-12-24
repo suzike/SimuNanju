@@ -1,0 +1,54 @@
+{
+  "schemaVersion": 1,
+  "status": "PASS",
+  "version": "1.11.0",
+  "matlabRelease": "2023b",
+  "installPath": "C:\\Users\\Lenovo\\Documents\\MATLAB\\SimuNanju-1.11.0",
+  "cleanInstall": {
+    "method": "git archive of staged release tree extracted with Expand-Archive",
+    "stagedTreeSha": "02231173d04bc5e364e99c06e78087a46ba1742c",
+    "fileCount": 385,
+    "totalBytes": 4972038,
+    "containsGitMetadata": false,
+    "containsIgnoredRunArtifacts": false,
+    "trackedReferenceOnlyArtifacts": [
+      "artifacts/more-backend-r2023b-final/more_backend_matrix.json"
+    ]
+  },
+  "codeManifestSha256LF": "49ce33155996c0a5c1912b3e32ae5269705d69b38072afa6cd3d9e7ed30e0cf1",
+  "entryPoint": "C:\\Users\\Lenovo\\Documents\\MATLAB\\SimuNanju-1.11.0\\+simunanju\\previewLayout.m",
+  "menuEntries": 38,
+  "moReIndependence": {
+    "verifiedAfterRestoreDefaultPath": true,
+    "moreApiOnPath": false,
+    "moreApiPath": "",
+    "defaultLayoutSucceeded": true
+  },
+  "realModelCheck": {
+    "model": "slrgex_vdp",
+    "accepted": true,
+    "stabilityVerified": true,
+    "reopenedMetricsEqual": true,
+    "metrics": {
+      "numBlockOverlaps": 0,
+      "numLinesCrossingBlocks": 0,
+      "numNonOrthogonalSegments": 0,
+      "numCrossings": 0,
+      "numBends": 10,
+      "totalTooSmallLineLineDistance": 0,
+      "totalLineLength": 1534,
+      "layoutArea": 123970
+    }
+  },
+  "startupUpdate": {
+    "backupPath": "C:\\Users\\Lenovo\\Documents\\MATLAB\\startup.m.bak-20261225-002846",
+    "installedPathConfigured": true,
+    "freshBatchEntryPoint": "C:\\Users\\Lenovo\\Documents\\MATLAB\\SimuNanju-1.11.0\\+simunanju\\previewLayout.m"
+  },
+  "verifiedAt": "2026-12-25T00:29:14+08:00",
+  "notes": [
+    "Clean install was exported from git objects only; development repository and Python caches were not copied.",
+    "A fresh MATLAB R2023b batch process after startup.m update resolved simunanju.previewLayout to the installed copy and reported 38 menu entries.",
+    "After restoredefaultpath, the explicit licensed MoRe API was absent from the MATLAB path and the default complete layout still succeeded on a real demo copy."
+  ]
+}

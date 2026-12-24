@@ -15,6 +15,7 @@ arguments
     opts.Strategies (1,:) string = strings(1,0)
     opts.HGap (1,1) double {mustBeFinite,mustBePositive} = 70
     opts.VGap (1,1) double {mustBeFinite,mustBePositive} = 40
+    opts.NodeGap (1,1) double {mustBeFinite} = -1
     opts.PortMargin (1,1) double {mustBeFinite,mustBePositive} = 80
     opts.OrderIterations (1,1) double {mustBeInteger,mustBeNonnegative} = 8
     opts.OnProgress = []    % (completed,total,strategy), optional; no UI for API calls
@@ -74,6 +75,7 @@ report = struct('source',file,'scope',scope,'release',version('-release'),'accep
     'kind','full-model','mode',policy.mode,'selection',policy.requested,'eligibleBlocks',policy.names, ...
     'excludedBlocks',policy.excluded,'restricted',policy.restricted,'optimizeBlockHeights',policy.optimizeHeight, ...
     'styleChanged',false,'routingOnly',false,'reason','','strategy','','baseline',baseline,'metrics',baseline,'file','','previewScope','', ...
+    'pinRepairLocalized',false, ...
     'trials',struct('strategy',{},'accepted',{},'reason',{},'metrics',{},'seconds',{},'errorId',{}));
 if isempty(policy.names)
     report.reason='当前作用范围没有可处理的块；未发布副本。'; return
@@ -150,7 +152,7 @@ for i = 1:numel(modes)
             'reason','本轮已有更优排布；在布局稳定后再局部拉直。','metrics',[],'seconds',0,'errorId','');
         continue
     end
-    if ismember(mode,["best-local","fan-trunks","fan-two-sided","quiet-channels","joint-terminals"]) && ~isempty(bestKey)
+    if ismember(mode,["best-local","fan-trunks","fan-two-sided","quiet-channels","joint-terminals","compact-outer","spread-parallels"]) && ~isempty(bestKey)
         inputFile=fullfile(runDir,'winner.slx'); expectedChecksum=Simulink.getFileChecksum(inputFile);
         seed=report.metrics; seedName=report.strategy;
     end
@@ -233,18 +235,28 @@ for i = 1:numel(modes)
     if mode=="best-local", trial.reason=[seedName ' → 局部修整：' trial.reason]; end
     if mode=="fan-trunks", trial.reason=[seedName ' → 扇出干线：' trial.reason]; end
     trial.seconds=toc(t);
+    localTagFix=false;
+    if trial.accepted && mode=="pin-repair"
+        token=regexp(trial.reason,'按实际引脚对齐\s*(\d+)\s*个标签','tokens','once');
+        localTagFix=~isempty(token)&&str2double(token{1})>0;
+    end
     if trial.accepted
         v=trial.metrics;
         key=simunanju.metrics.rankingKey(baseline,v);
         if better(key,bestKey)
             [ok,msg]=copyfile(trialFile,fullfile(runDir,'winner.slx')); assert(ok,'simunanju:preview:Copy','%s',msg);
             % A polishing strategy can inherit a placement from this sweep.
-            report.routingOnly=ismember(mode,["quiet-channels","fan-two-sided"]) && ...
+            report.routingOnly=ismember(mode,["quiet-channels","fan-two-sided","fan-trees","compact-outer"]) && ...
                 (~contract.fromWinner || report.routingOnly);
             bestKey=key; report.metrics=v; report.strategy=char(mode);
+            if localTagFix, report.pinRepairLocalized=true; end
         end
     end
     report.trials(end+1)=trial; if isfile(trialFile), delete(trialFile); end
+    % A displaced Goto/From repair is deliberately local: once a label was
+    % actually moved to clear a collision, do not let a broader portfolio
+    % candidate move the fixed peer or unrelated blocks in the same sweep.
+    if localTagFix && strcmp(report.strategy,'pin-repair'), break; end
     if cancelled(opts), report.cancelled=true; break; end
 end
 if ~report.cancelled
@@ -284,6 +296,30 @@ try
         c.polishSeed=seed;
         [changed,applyNote]=simunanju.layout.tidyTerminals(scope);
         if ~changed,trial.reason=applyNote;return;end
+    elseif mode=="beam-route"
+        [~,detail]=simunanju.metrics.layoutMetrics(scope);
+        scene=simunanju.layout.sceneModel(scope);
+        movable=true(numel(detail.lines),1);
+        % Keep the line tree and both endpoints fixed, while allowing every
+        % movable limb to choose its first clear ray. Restricting this to
+        % branch children leaves avoidable doglegs on ordinary single limbs.
+        freeStart=true(numel(detail.lines),1);
+        [plan,beam]=simunanju.layout.beamRouteSearch(detail.points,detail.tree,scene.obstacleIndex.rects, ...
+            'Movable',movable,'FreeStart',freeStart,'IsCancelled',opt.IsCancelled);
+        if beam.cancelled,trial.reason='已取消';return;end
+        if ~beam.changed,trial.reason='没有找到联合走线改善。';return;end
+        for k=1:numel(detail.lines)
+            if isempty(plan{k}),continue;end
+            set_param(detail.lines(k),'Points',plan{k});
+            if ~isequal(get_param(detail.lines(k),'Points'),plan{k})
+                trial.reason='实际折点与联合走线计划不一致。';return
+            end
+        end
+        changed=true; applyNote=sprintf('联合走线：交叉 %g→%g，折弯 %g→%g，过近线长 %.1f→%.1f', ...
+            beam.before(1),beam.after(1),beam.before(2),beam.after(2),beam.before(3),beam.after(3));
+    elseif mode=="spread-parallels"
+        [changed,applyNote]=simunanju.layout.separateCloseParallels(scope,opt.IsCancelled);
+        if ~changed,trial.reason=applyNote;return;end
     elseif mode=="feedback-lanes"
         fb=simunanju.layout.routeFeedbackLeaves(scope);
         if fb.changed==0,trial.reason='不适用：没有可安全下移的反馈网络';return;end
@@ -307,7 +343,7 @@ try
     elseif mode=="virtual-flow"
         opt.links=c.links; opt.linkNames=c.linkNames;
         applyNote=applyCandidate(scope,mode,opt,c.policy.restricted);
-    elseif ismember(mode,["fan-two-sided","quiet-channels","joint-terminals"])
+    elseif ismember(mode,["fan-two-sided","quiet-channels","joint-terminals","compact-outer"])
         if c.fromWinner
             [~,c.seedGeometry,c.seedBranches]=simunanju.layout.diagramSignature(scope);
         else
@@ -318,6 +354,8 @@ try
             [changed,applyNote]=simunanju.layout.jointTerminals(scope,opt.IsCancelled);
         elseif mode=="quiet-channels"
             [changed,applyNote]=simunanju.layout.quietChannels(scope,opt.IsCancelled);
+        elseif mode=="compact-outer"
+            [changed,applyNote]=simunanju.layout.compactOuterLanes(scope,opt.IsCancelled);
         else
             [changed,applyNote]=simunanju.layout.routeTwoSidedFans(scope,opt.IsCancelled);
         end
@@ -345,6 +383,11 @@ try
         if c.policy.restricted, allowed=c.names; else, allowed=strings(0,1); end
         rebuilt=simunanju.layout.routeFanTrunks(scope,allowed);
         if rebuilt==0,trial.reason='不适用：没有可安全重建的同侧高扇出网络';return;end
+    elseif mode=="fan-trees"
+        c.polishSeed=seed;
+        [rebuilt,applyNote]=simunanju.layout.rebuildFanoutTrees(scope, ...
+            'IsCancelled',opt.IsCancelled);
+        if rebuilt==0,trial.reason=applyNote;return;end
     elseif ismember(mode,["local-repair","fit-and-repair","paths-and-repair","best-local","refine-overlaps"])
         start=seed;
         if start.numBlockOverlaps==0 && ismember(mode,["local-repair","best-local"])
@@ -414,7 +457,7 @@ end
 
 function [ok,why,q]=judge(scope,mode,opt,c,baseline)
 ok=false; q=[];
-protectTree=ismember(mode,["fan-two-sided","quiet-channels","joint-terminals","pin-repair"]);
+protectTree=ismember(mode,["fan-two-sided","quiet-channels","joint-terminals","pin-repair","compact-outer"]);
 if protectTree
     [sem,geo,branches]=simunanju.layout.diagramSignature(scope);
     if ~isequal(branches,c.seedBranches) || ~isequal(geo.orientations,c.seedGeometry.orientations)
@@ -464,6 +507,31 @@ end
 if ~ok && mode=="style-only" && c.wantsStyle && isequaln(geo,c.geometry) && strcmp(why,'no measurable improvement')
     ok=true; why='仅应用所请求的外观；几何、连接与参数未变';
 end
+if ok && mode=="fan-trees"
+    seed=c.polishSeed;
+    strict={'numBlockOverlaps','numLinesCrossingBlocks','numNonOrthogonalSegments', ...
+        'numCrossings','numBends','numTripleBranchings'};
+    if any(cellfun(@(f)q.(f)>seed.(f),strict)) || ...
+            q.totalTooSmallLineLineDistance>seed.totalTooSmallLineLineDistance+1e-9 || ...
+            q.totalLineLength>seed.totalLineLength+1e-8
+        ok=false; why='扇出树重建使已选布局的交叉、折弯或线长退步';
+    else
+        [ok,why]=simunanju.metrics.qualityGate(seed,q);
+    end
+end
+if ok && mode=="compact-outer"
+    seed=c.polishSeed;
+    strict={'numBlockOverlaps','numLinesCrossingBlocks','numNonOrthogonalSegments', ...
+        'numCrossings','numBends','numTripleBranchings'};
+    if any(cellfun(@(f)q.(f)>seed.(f),strict)) || ...
+            q.totalTooSmallLineLineDistance>seed.totalTooSmallLineLineDistance+1e-9 || ...
+            q.totalLineLength>seed.totalLineLength+1e-8 || ...
+            q.layoutArea>seed.layoutArea+1e-8
+        ok=false; why='外侧走线内收使已选布局退步；保留已选结果';
+    else
+        [ok,why]=simunanju.metrics.qualityGate(seed,q,mode);
+    end
+end
 end
 
 function tf=better(key,best)
@@ -479,11 +547,37 @@ function tf=cancelled(opts)
 tf=~isempty(opts.IsCancelled) && opts.IsCancelled();
 end
 
+function tf=hasOppositeTwoCycle(g)
+tf=false;
+if isempty(g.edges) || size(g.edges,1)<2, return; end
+orient=strings(numel(g.blocks),1);
+for k=1:numel(g.blocks), orient(k)=string(get_param(g.blocks{k},'Orientation')); end
+e=g.edges(:,1:2);
+for k=1:size(e,1)
+    u=e(k,1); v=e(k,2);
+    if u==v || ~any(e(:,1)==v & e(:,2)==u), continue; end
+    if any(orient([u v])=="left") && any(orient([u v])=="right")
+        tf=true; return
+    end
+end
+end
+
 function note = applyCandidate(scope,mode,opt,restricted)
 % Runs only against a disposable fresh file; do not use on a caller's model.
 % note describes a graphical normalisation the candidate applied, so the user
 % is told why block icons changed; empty when nothing was mirrored.
 note='';
+if mode=="mirror-feedback"
+    [flipped,restore]=simunanju.layout.mirrorFeedbackSources(scope); %#ok<ASGLU>
+    if flipped==0
+        note='当前图层没有可镜像的反馈源块。';
+        return
+    end
+end
+if mode=="classic-chain"
+    note=classicChain(scope,opt,restricted);
+    return
+end
 if mode=="align-ports"
     % Keep the arrangement the user already has; only remove the small jogs that
     % come from a port pitch that does not match the peer rows (a 3-port state
@@ -541,11 +635,19 @@ if ~ismember(mode,["route-only","align-ports"])
     % right-facing ports cannot be joined without a loop at any x ordering, so
     % mirror it before the column layout. Graphical only: port numbers,
     % parameters and connectivity are untouched.
-    if ismember(mode,["port-layers","port-layers-balanced","port-layers-pitch","anchored-columns","components","sift","sift-ports","virtual-flow"])
+    if ismember(mode,["port-layers","port-layers-balanced","port-layers-balanced-split","port-layers-balanced-joint","port-layers-pitch","anchored-columns","components","sift","sift-ports","virtual-flow","column-grid","branch-delayed","feedback-fold"])
         [flipped,unflip]=simunanju.layout.normalizeOrientation(scope); %#ok<ASGLU>
         if flipped>0
             note=sprintf('已镜像 %d 个反向块（仅图形方向，端口与连接不变）',flipped);
         end
+    end
+    if mode=="feedback-fold"
+        [mirrored,restoreMirror]=simunanju.layout.mirrorFeedbackSources(scope); %#ok<ASGLU>
+        if mirrored==0
+            note='当前图没有可折叠的小反馈状态环。';
+            return
+        end
+        note=sprintf('%s；折叠 %d 个反馈状态块',note,mirrored);
     end
     % Two placement rounds at most: the first may discover that some blocks
     % need a coarser port pitch, and a height change invalidates the geometry
@@ -556,8 +658,23 @@ if ~ismember(mode,["route-only","align-ports"])
     % state, before any coordinate is written.
     areaState = simunanju.layout.followAnnotations(scope,[],~restricted);
     for attempt = 1:2
-        g = simunanju.layout.buildGraph(scope); n = numel(g.blocks);
-        if n == 0, break; end
+        gCore = simunanju.layout.buildGraph(scope);
+        if isempty(gCore.blocks), break; end
+        if ~isempty(gCore.portBlocks) && ...
+                ~ismember(mode,["route-only","align-ports","virtual-flow"])
+            g = simunanju.layout.withPortBlocks(gCore);
+        else
+            g = gCore;
+        end
+        n = numel(g.blocks);
+        if ismember(mode,["branch-delayed","feedback-fold","cycle-aware"]) && n>12
+            note='小图专用候选超过 12 个节点预算，跳过以避免组合求解拖慢大模型。';
+            return
+        end
+        if mode=="cycle-aware" && ~hasOppositeTwoCycle(g)
+            note='当前图没有异向二元控制环。';
+            return
+        end
         pos = cell2mat(cellfun(@(p) get_param(p,'Position'),g.blocks(:),'UniformOutput',false));
         roots = g.rootNodes; % all immediate consumers of the diagram's input ports
         org = min(pos(:,1:2),[],1);
@@ -568,7 +685,14 @@ if ~ismember(mode,["route-only","align-ports"])
         % Long names overflow their block; widen the column gap in the SOLVE so
         % the channel routes are built for the final coordinates (shifting
         % columns afterwards invalidates them).
-        hg = max(opt.HGap,simunanju.layout.labelAllowance(g));
+        baseGap = opt.HGap;
+        if ismember(mode,["branch-delayed","feedback-fold","cycle-aware"]) && n<=12
+            % Small delayed-branch diagrams pack better on a 45 px channel
+            % pitch. Caption overflow still raises the gap through the normal
+            % label allowance below, so text clearance is never traded away.
+            baseGap = min(baseGap,45);
+        end
+        hg = max(baseGap,simunanju.layout.labelAllowance(g));
         if mode == "components"
             % Independent function groups are solved and routed separately, then
             % stacked: a global solve interleaves the groups and turns their
@@ -586,13 +710,61 @@ if ~ismember(mode,["route-only","align-ports"])
         else
             anchorsIn=zeros(0,2); anchorsOut=zeros(0,2);
             if mode=="sift-ports", [anchorsIn,anchorsOut]=boundaryAnchors(g); end
-            [xy, linfo] = simunanju.layout.layeredLayout(n,g.sz,g.edges,'HGap',hg,'VGap',vg, ...
-                'NIn',g.nIn,'NOut',g.nOut,'InOffset',g.inOffset,'OutOffset',g.outOffset, ...
+            if mode=="anchored-columns", initialY=pos(:,2); else, initialY=[]; end
+            lastNodes=zeros(0,1);
+            if isfield(g,'layoutIncludesPorts') && g.layoutIncludesPorts && ...
+                    isfield(g,'portInfo') && ~isempty(g.portInfo)
+                nPort=numel(g.portBlocks); nCore=n-nPort;
+                portKind=string(cellfun(@(a)a.kind,g.portInfo,'UniformOutput',false));
+                lastNodes=nCore+reshape(find(portKind=="Outport"),[],1);
+            end
+            nodeGapOpt=opt.NodeGap;
+            if ismember(mode,["branch-delayed","feedback-fold","cycle-aware"]) && nodeGapOpt<0
+                % The delayed-branch solver aligns banks on the physical 5 px
+                % grid. Five pixels is the measured minimum that keeps those
+                % rows distinct without adding avoidable vertical whitespace.
+                nodeGapOpt=5;
+            end
+            layoutEdges=g.edges; layoutNIn=g.nIn; layoutInOffset=g.inOffset;
+            layoutInPoint=g.inPoint; layoutInSide=g.inSide;
+            if isfield(g,'layoutEdges')
+                layoutEdges=g.layoutEdges; layoutNIn=g.layoutNIn;
+                layoutInOffset=g.layoutInOffset;
+                layoutInPoint=g.layoutInPoint; layoutInSide=g.layoutInSide;
+            end
+            if ismember(mode,["port-layers-balanced","port-layers-balanced-split"])
+                packStyle="area";
+            else
+                packStyle="perimeter";
+            end
+            [xy, linfo] = simunanju.layout.layeredLayout(n,g.sz,layoutEdges,'HGap',hg,'VGap',vg, ...
+                'NIn',layoutNIn,'NOut',g.nOut,'InOffset',layoutInOffset,'OutOffset',g.outOffset, ...
+                'InPoint',layoutInPoint,'OutPoint',g.outPoint, ...
+                'InSide',layoutInSide,'OutSide',g.outSide, ...
                 'RootNodes',unique(roots,'stable'),'OrderIterations',opt.OrderIterations, ...
-                'BalanceLayers',mode=="port-layers-balanced", ...
+                'BalanceLayers',ismember(mode,["port-layers-balanced","port-layers-balanced-split","port-layers-balanced-joint","column-grid","mirror-feedback","preserve-orientation"]), ...
                 'Sift',mode=="sift",'SiftPins',mode=="sift-ports", ...
                 'InputAnchors',anchorsIn,'OutputAnchors',anchorsOut, ...
-                'PortRows',ismember(mode,["port-layers","port-layers-pitch","sift","sift-ports"]));
+                'PortRows',ismember(mode,["port-layers","port-layers-balanced","port-layers-balanced-split","port-layers-balanced-joint","port-layers-pitch","sift","sift-ports","column-grid","mirror-feedback","preserve-orientation","branch-delayed","feedback-fold","cycle-aware"]), ...
+                'DelayBranches',mode=="branch-delayed", ...
+                'JointOrder',ismember(mode,["port-layers-balanced-joint","branch-delayed","cycle-aware"]), ...
+                'FoldFeedback',ismember(mode,["feedback-fold","cycle-aware"]), ...
+                'Stagger',mode~="column-grid", ...
+                'LastNodes',lastNodes, ...
+                'InitialY',initialY, ...
+                'NodeGap',nodeGapOpt, ...
+                'FanoutBalance',mode=="port-layers-balanced-split", ...
+                'IsolatedPack',packStyle, ...
+                'PreserveOrder',mode=="anchored-columns");
+            if mode=="cycle-aware"
+                [xy,sideMoves]=simunanju.layout.positionSideFacingLeaves(xy,g,30);
+                if sideMoves>0
+                    % Placement moved after route synthesis; let Simulink
+                    % regenerate every data line from the final ports.
+                    linfo.routes=cell(size(g.edges,1),1);
+                    linfo.sideFacingMoves=sideMoves;
+                end
+            end
         end
         if linfo.deferredLongEdges>0
             note=sprintf('%s 长边占位 %d/%d，%d 条长边及其同源网络交由原生路由。', ...
@@ -604,25 +776,27 @@ if ~ismember(mode,["route-only","align-ports"])
                 os.crossingsSaved,os.exactSolves,os.siftPasses,os.budgetSkips);
             if isempty(note), note=diagnostic; else, note=[note '；' diagnostic]; end
         end
-        xy = round(xy) + org;
-        if mode == "anchored-columns"
-            % Preserve existing swimlane order while resolving overlaps within each rank.
-            for x = unique(xy(:,1)).'
-                ids = find(xy(:,1)==x); [~,ix] = sortrows([pos(ids,2),ids]); ids = ids(ix);
-                y = -inf;
-                for j=1:numel(ids)
-                    b=ids(j); xy(b,2)=max(pos(b,2),y); y=xy(b,2)+g.sz(b,2)+opt.VGap;
+        if isfield(linfo,'gridOffsets')
+            gi0 = find(isfinite(linfo.gridOffsets),1);
+            if ~isempty(gi0)
+                residual = mod(round(xy(gi0,2)) + org(2) + linfo.gridOffsets(gi0),5);
+                if residual ~= 0
+                    adjust = -residual;
+                    if org(2) + adjust < 0, adjust = adjust + 5; end
+                    org(2) = org(2) + adjust;
                 end
             end
-            linfo = [];   % re-sorted y invalidates the channel routes
         end
+        xy = round(xy) + org;
         for k=1:n
             proposed=[xy(k,:) xy(k,:)+g.sz(k,:)];
             if ~isequal(pos(k,:),proposed), set_param(g.blocks{k},'Position',proposed); end
         end
         simunanju.layout.followAnnotations(scope,areaState);
-        if mode=="tight-rows", portOpt=opt; portOpt.VGap=vg; else, portOpt=opt; end
-        positionPorts(g,xy,portOpt);
+        if ~isfield(g,'layoutIncludesPorts') || ~g.layoutIncludesPorts
+            if mode=="tight-rows", portOpt=opt; portOpt.VGap=vg; else, portOpt=opt; end
+            positionPorts(g,xy,portOpt);
+        end
         if mode == "components"
             % Packing groups and then aligning port blocks can leave a residual
             % overlap between two groups; the hard gate forbids any overlap.
@@ -644,7 +818,15 @@ if ~ismember(mode,["route-only","align-ports"])
         end
         % Port pitch: a 5-port Sum 30px tall spaces its inputs 5px apart, so no
         % wire can land on its row. Growing the block coarsens the pitch.
-        if attempt == 1 && mode == "port-layers-pitch"
+        if attempt == 1 && mode == "branch-delayed"
+            fitHeight = simunanju.layout.fitPortHeights(scope,[],true);
+            if fitHeight == 0, break; end
+            if isempty(note)
+                note = sprintf('已按端口间距调整 %d 个块高', fitHeight);
+            else
+                note = sprintf('%s；已按端口间距调整 %d 个块高', note, fitHeight);
+            end
+        elseif attempt == 1 && mode == "port-layers-pitch"
             pitch = simunanju.layout.fitPortPitch(scope);
             if pitch.resized == 0, break; end
             if isempty(note)
@@ -660,6 +842,10 @@ if ~ismember(mode,["route-only","align-ports"])
 % Route the existing root lines AND their branch children. Routing only the
 % roots leaves children on the pre-move geometry, which reads as lines through
 % blocks. No delete_line/add_line and no stale branch handles.
+if ismember(mode,["port-layers-balanced","port-layers-balanced-split"])
+    nFlat=simunanju.layout.flattenFanoutLines(scope);
+    if nFlat>0, note=sprintf('%s；重分组 %d 棵扇出线树',note,nFlat); end
+end
 % Trees the channel router is about to rewrite completely are skipped: routing
 % is the dominant per-candidate cost. A tree whose route fails its own check is
 % then routed here, so no tree keeps pre-move geometry.
@@ -681,6 +867,9 @@ end
 % would hit a block is reverted inside the pass.
 if mode ~= "refine-routing" && mode ~= "lane-refine" && mode ~= "deconflict"
     simunanju.layout.routeFeedbackLanes(scope);
+end
+if mode=="feedback-fold"
+    simunanju.layout.straightenDetours(scope);
 end
 end
 
@@ -815,4 +1004,55 @@ for k = 1:numel(ls)
     end
 end
 roots = unique(roots);
+end
+
+function note = classicChain(scope,opt,restricted)
+% A bounded second placement trajectory. It reproduces the conservative
+% column-order and routing sequence that remains valuable on small diagrams
+% where the modern joint row solver lands in a slightly different local basin.
+note='';
+g=simunanju.layout.buildGraph(scope);
+n=numel(g.blocks);
+if n==0 || n>40
+    note='经典候选仅用于不超过 40 个核心块的图层'; return
+end
+pos=cell2mat(cellfun(@(p)get_param(p,'Position'),g.blocks(:),'UniformOutput',false));
+roots=g.rootNodes;
+org=min(pos(:,1:2),[],1);
+hg=max(opt.HGap,simunanju.layout.labelAllowance(g));
+vg=opt.VGap;
+areaState=simunanju.layout.followAnnotations(scope,[],~restricted);
+[xy,linfo]=simunanju.layout.layeredLayoutClassic(n,g.sz,g.edges, ...
+    'HGap',hg,'VGap',vg,'NIn',g.nIn,'NOut',g.nOut, ...
+    'InOffset',g.inOffset,'OutOffset',g.outOffset, ...
+    'RootNodes',unique(roots,'stable'),'OrderIterations',opt.OrderIterations, ...
+    'BalanceLayers',false,'PortRows',false);
+xy=round(xy)+org;
+% Preserve the incoming row order inside each rank, as the conservative
+% anchored-column candidate does.
+for x=unique(xy(:,1)).'
+    ids=find(xy(:,1)==x);
+    [~,ix]=sortrows([pos(ids,2),ids]);
+    ids=ids(ix);
+    y=-inf;
+    for j=1:numel(ids)
+        b=ids(j);
+        xy(b,2)=max(pos(b,2),y);
+        y=xy(b,2)+g.sz(b,2)+opt.VGap;
+    end
+end
+for k=1:n
+    set_param(g.blocks{k},'Position',[xy(k,:) xy(k,:)+g.sz(k,:)]);
+end
+simunanju.layout.followAnnotations(scope,areaState);
+positionPorts(g,xy,opt);
+if simunanju.layout.alignVirtualStubs(scope)>0
+    linfo=[];
+end %#ok<NASGU>
+simunanju.layout.rerouteAll(scope,[]);
+simunanju.layout.routeFeedbackLanes(scope);
+simunanju.layout.routeFanTrunks(scope,strings(0,1));
+simunanju.layout.refineLanes(scope,false);
+simunanju.layout.tidyTerminals(scope);
+note='经典分层 → 扇出干线 → 列间精修';
 end

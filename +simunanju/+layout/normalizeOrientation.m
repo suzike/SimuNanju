@@ -36,9 +36,10 @@ for k = 1:numel(bs)
         if ~strcmp(get_param(b,'Orientation'),'left'), continue; end
         % Port blocks are positioned explicitly later; leave their orientation.
         if any(strcmp(get_param(b,'BlockType'),{'Inport','Outport'})), continue; end
-        if strcmp(get_param(b,'BlockType'),'SubSystem') && strcmp(get_param(b,'Mask'),'on')
-            continue   % a mask drawing may assume a side
-        end
+        % Orientation is a graphical mirror also for masked/library subsystems:
+        % Simulink keeps port numbers, parameters and connectivity. Some
+        % protected instances may refuse the write; the enclosing try keeps
+        % those untouched instead of rejecting the whole candidate.
         set_param(b,'Orientation','right');
         flipped{end+1,1} = b; %#ok<AGROW>
     catch

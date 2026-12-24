@@ -1,0 +1,70 @@
+{
+  "schemaVersion": 2,
+  "status": "PASS_NATIVE_PARETO",
+  "pass": true,
+  "metricNames": [
+    "numBlockOverlaps",
+    "numLinesCrossingBlocks",
+    "numNonOrthogonalSegments",
+    "numCrossings",
+    "numBends",
+    "totalLineLength",
+    "layoutArea",
+    "layoutWidth",
+    "layoutHeight",
+    "totalTooSmallLineLineDistance",
+    "numSelfCrossingFeedbackLoops"
+  ],
+  "expectedModels": [
+    "slrgex_fuelsys",
+    "slrgex_f14",
+    "slrgex_sf_car",
+    "slrgex_sf_climate_control",
+    "slrgex_vdp",
+    "slrgex_radar_eml"
+  ],
+  "cases": [
+    {
+      "model": "slrgex_fuelsys",
+      "status": "dominates",
+      "deficits": [],
+      "strictImprovement": true,
+      "noWorse": true
+    },
+    {
+      "model": "slrgex_f14",
+      "status": "dominates",
+      "deficits": [],
+      "strictImprovement": true,
+      "noWorse": true
+    },
+    {
+      "model": "slrgex_sf_car",
+      "status": "dominates",
+      "deficits": [],
+      "strictImprovement": true,
+      "noWorse": true
+    },
+    {
+      "model": "slrgex_sf_climate_control",
+      "status": "dominates",
+      "deficits": [],
+      "strictImprovement": true,
+      "noWorse": true
+    },
+    {
+      "model": "slrgex_vdp",
+      "status": "dominates",
+      "deficits": [],
+      "strictImprovement": true,
+      "noWorse": true
+    },
+    {
+      "model": "slrgex_radar_eml",
+      "status": "dominates",
+      "deficits": [],
+      "strictImprovement": true,
+      "noWorse": true
+    }
+  ]
+}

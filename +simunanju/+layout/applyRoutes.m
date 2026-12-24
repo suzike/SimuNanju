@@ -12,7 +12,8 @@ function report = applyRoutes(scope, G, info)
 %   the routes in its subtree, extended along the exit channel to span every
 %   child branch, and each child gets the suffix of its own route.
 
-report = struct('nets',0,'routed',0,'skipped',0,'rollbackRoots',zeros(0,1));
+report = struct('nets',0,'routed',0,'skipped',0,'rollbackRoots',zeros(0,1), ...
+    'rollbackReason','');
 if ~isfield(info,'routes'), return; end
 m = size(G.edges,1);
 if m == 0, return; end
@@ -37,16 +38,7 @@ for k = 1:m
     Q = info.routes{k};
     sp = get_param(pha.Outport(ju),'Position');
     dp = get_param(phb.Inport(iv),'Position');
-    Q(1,:) = sp;
-    Q(end,:) = dp;
-    if size(Q,1) >= 3
-        Q(2,2) = sp(2);
-        Q(end-1,2) = dp(2);
-    elseif size(Q,1) == 2 && abs(sp(2)-dp(2)) > 1e-9
-        % straight run whose ports disagree: jog through the exit channel
-        cx = round((sp(1)+dp(1))/2);
-        Q = [sp; cx, sp(2); cx, dp(2); dp];
-    end
+    Q = simunanju.layout.snapRoute(Q,sp,dp);
     info.routes{k} = Q;
 end
 
@@ -83,17 +75,20 @@ for r = 1:numel(roots)
         % may have skipped routing this tree, so "before" would be the pre-move
         % geometry and the comparison meaningless. A route that hits a block or
         % leaves a diagonal is rolled back and the caller re-routes the tree.
-        if simunanju.layout.treeDefects(h, BP) > 0
+        defects = simunanju.layout.treeDefects(h, BP);
+        if defects > 0
             restore(snap);
             report.rollbackRoots(end+1,1) = h;
             report.skipped = report.skipped + 1;
+            report.rollbackReason = sprintf('treeDefects=%d',defects);
         else
             report.routed = report.routed + 1;
         end
-    catch
+    catch ME
         restore(snap);
         report.rollbackRoots(end+1,1) = h;
         report.skipped = report.skipped + 1;
+        report.rollbackReason = [ME.identifier ': ' ME.message];
     end
 end
 end

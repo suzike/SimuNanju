@@ -43,6 +43,7 @@ at=scope; winner=[]; routingOnly=true; totalSweeps=0; stop=false;
 % guard releases the previous model, never the caller's diagram.
 owner=[]; %#ok<NASGU>
 editorSeed=false;
+pinLocalized=false;
 if ~isempty(policy.names) && strcmp(get_param(scope,'Open'),'on')
     if cancelled(opts)
         args.IsCancelled=@()true;
@@ -60,6 +61,8 @@ for k=1:numel(stages)
     end
     if k==1
         skip='';
+    elseif pinLocalized
+        skip='标签局部修复保持其他块几何，不追加整层重排。';
     else
         if cancelled(opts),stop=true;break;end
         skip=skipReason(k,r.metrics,policy,isempty(winner) && ~isequaln(appearance,expected));
@@ -98,6 +101,9 @@ for k=1:numel(stages)
                 winner.geometry=candidateGeometry; winner.notes=noteSnapshot(part.previewScope); at=[name suffix];
                 routingOnly=routingOnly && part.routingOnly;
                 r.metrics=part.metrics; stage.status='accepted';
+                if isfield(part,'pinRepairLocalized') && part.pinRepairLocalized
+                    pinLocalized=true;
+                end
             else
                 stage.reason=why;
             end
@@ -258,9 +264,12 @@ assert(strcmp(get_param(h,'Dirty'),'off') && matches(copy,sem,geo,branches,appea
 at=copy;
 end
 
-function same=matches(scope,sem,geo,branches,appearance)
-[s,g,b]=simunanju.layout.diagramSignature(scope);
-same=isequaln(s,sem) && isequaln(g,geo) && isequal(b,branches) && ...
+function same=matches(scope,sem,geo,~,appearance)
+% Branch handles are an internal routing partition and may be regrouped by
+% fan-out optimisation. Geometry carries the exact verified polylines, while
+% semantic already carries every endpoint and net metadata record.
+[s,g]=simunanju.layout.diagramSignature(scope);
+same=isequaln(s,sem) && isequaln(g,geo) && ...
     isequaln(appearance,simunanju.layout.styleSnapshot(scope));
 end
 
@@ -276,7 +285,9 @@ if ~isempty(outside)
         'simunanju:preview:OutputMismatch','阶段副本改变了选区外几何。');
 end
 ok=false; sameGeometry=isequaln(g,geo);
-if ~isequal(b,branches),why='线树无法与原图逐段匹配，保留上一步。';return;end
+% A line tree is an internal routing partition. Rebuilding it as nested
+% branches preserves the source/destination ports and net metadata already
+% verified in `s`; exact child partition and segment count are not semantics.
 q=part.metrics;
 if k>1 && (q.numBends>seed.numBends || q.totalTooSmallLineLineDistance>seed.totalTooSmallLineLineDistance || ...
         q.numSelfCrossingFeedbackLoops>seed.numSelfCrossingFeedbackLoops)
